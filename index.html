@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Assistant — Personal Chatbot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Creative Animated Aurora Background -->
+  <div class="aurora-bg" aria-hidden="true">
+    <div class="aurora-orb orb-one"></div>
+    <div class="aurora-orb orb-two"></div>
+    <div class="aurora-orb orb-three"></div>
+    <div class="aurora-grid"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="bot-identity">
+        <div class="bot-avatar" id="headerAvatar">AI</div>
+        <div>
+          <div class="bot-title-row">
+            <h1 id="botNameDisplay">AI Assistant</h1>
+            <span class="live-badge" id="modeBadge">Online</span>
+          </div>
+          <p class="bot-tagline" id="botTaglineDisplay">Ask anything — clear, thoughtful, accurate answers</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn-ghost" id="newChatBtn" title="Clear current conversation">New Chat</button>
+        <button type="button" class="btn-lock" id="ownerSettingsBtn" title="Owner-only settings">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <span>Owner Settings</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Public Chat Area -->
+    <main class="chat-stage">
+      <div class="chat-messages" id="chatMessages" aria-live="polite">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Typing Indicator -->
+      <div class="typing-row" id="typingRow" style="display: none;">
+        <div class="msg-avatar small" id="typingAvatar">NB</div>
+        <div class="typing-dots">
+          <span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <!-- Suggested Prompts -->
+      <div class="suggestions-bar" id="suggestionsBar"></div>
+
+      <!-- Chat Input Form -->
+      <form class="composer" id="chatForm">
+        <input
+          type="text"
+          id="chatInput"
+          placeholder="Ask anything... (about Naresh, coding, math, or general questions)"
+          autocomplete="off"
+          required
+        />
+        <button type="submit" class="btn-send" id="sendBtn" aria-label="Send message">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="22" y1="2" x2="11" y2="13"></line>
+            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+          </svg>
+        </button>
+      </form>
+    </main>
+  </div>
+
+  <!-- Owner Login Modal -->
+  <div class="modal-backdrop" id="loginModal" aria-hidden="true">
+    <div class="modal-box small-modal">
+      <div class="modal-head">
+        <div>
+          <h3>Owner Authentication</h3>
+          <p class="modal-sub">Only the owner can modify chatbot settings &amp; knowledge base.</p>
+        </div>
+        <button type="button" class="close-x" id="closeLoginBtn">&times;</button>
+      </div>
+      <form id="loginForm" class="stack-form">
+        <label for="ownerPinInput">Enter Owner PIN / Password</label>
+        <input type="password" id="ownerPinInput" placeholder="Enter your secret PIN" required autocomplete="current-password" />
+        <span class="error-text" id="loginError"></span>
+        <button type="submit" class="btn-primary full-width">Unlock Settings</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Owner-Only Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal" aria-hidden="true">
+    <div class="modal-box large-modal">
+      <div class="modal-head">
+        <div>
+          <h3>Owner Control Panel</h3>
+          <p class="modal-sub">Changes apply immediately for all visitors.</p>
+        </div>
+        <div class="head-right">
+          <button type="button" class="btn-ghost danger-text" id="logoutBtn">Lock / Logout</button>
+          <button type="button" class="close-x" id="closeSettingsBtn">&times;</button>
+        </div>
+      </div>
+
+      <div class="admin-tabs">
+        <button type="button" class="admin-tab active" data-tab="persona">Persona &amp; UI</button>
+        <button type="button" class="admin-tab" data-tab="kb">Knowledge Base</button>
+        <button type="button" class="admin-tab" data-tab="engine">AI Engine &amp; PIN</button>
+        <button type="button" class="admin-tab" data-tab="logs">Visitor Logs</button>
+      </div>
+
+      <!-- Tab 1: Persona -->
+      <form class="admin-pane active" id="pane-persona">
+        <div class="form-grid">
+          <div>
+            <label for="setBotName">Chatbot Name</label>
+            <input type="text" id="setBotName" required />
+          </div>
+          <div>
+            <label for="setOwnerName">Your Name (Owner)</label>
+            <input type="text" id="setOwnerName" required />
+          </div>
+        </div>
+        <div>
+          <label for="setTagline">Subtitle / Tagline</label>
+          <input type="text" id="setTagline" />
+        </div>
+        <div>
+          <label for="setGreeting">Welcome Greeting Message</label>
+          <textarea id="setGreeting" rows="2"></textarea>
+        </div>
+        <div>
+          <label for="setPrompts">Suggested Questions (one per line)</label>
+          <textarea id="setPrompts" rows="3"></textarea>
+        </div>
+        <button type="submit" class="btn-primary">Save Persona Settings</button>
+      </form>
+
+      <!-- Tab 2: Knowledge Base -->
+      <div class="admin-pane" id="pane-kb">
+        <form id="addKbForm" class="kb-add-box">
+          <div class="form-grid">
+            <div>
+              <label for="kbQuestion">Topic / Question</label>
+              <input type="text" id="kbQuestion" placeholder="e.g. What services do you offer?" required />
+            </div>
+            <div>
+              <label for="kbKeywords">Trigger Keywords (comma-separated)</label>
+              <input type="text" id="kbKeywords" placeholder="e.g. services, freelance, build, pricing" required />
+            </div>
+          </div>
+          <div>
+            <label for="kbAnswer">Bot's Exact Answer</label>
+            <textarea id="kbAnswer" rows="2" placeholder="Write the exact answer your bot should give..." required></textarea>
+          </div>
+          <button type="submit" class="btn-primary">Add to Knowledge Base</button>
+        </form>
+        <div class="kb-list" id="adminKbList"></div>
+      </div>
+
+      <!-- Tab 3: AI Engine & Security -->
+      <form class="admin-pane" id="pane-engine">
+        <div>
+          <label for="setSystemPrompt">System Behavior Prompt (used when Live AI Key is active)</label>
+          <textarea id="setSystemPrompt" rows="3"></textarea>
+        </div>
+        <div class="form-grid">
+          <div>
+            <label for="setProvider">AI Provider (Optional Live LLM)</label>
+            <select id="setProvider">
+              <option value="gemini">Google Gemini API</option>
+              <option value="groq">Groq API (Free Llama 3.3)</option>
+              <option value="openai">OpenAI API</option>
+            </select>
+          </div>
+          <div>
+            <label for="setModelName">Model Name</label>
+            <input type="text" id="setModelName" placeholder="gemini-2.5-flash" />
+          </div>
+        </div>
+        <div>
+          <label for="setApiKey">API Key <span id="apiKeyStatusBadge" class="muted-note"></span></label>
+          <div class="inline-row">
+            <input type="password" id="setApiKey" placeholder="Paste new API key (leave blank to keep existing)" autocomplete="off" />
+            <button type="button" class="btn-ghost" id="clearApiKeyBtn">Remove Key</button>
+          </div>
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="setAllowWeb" />
+          <span>Enable automatic Wikipedia live lookup for general factual questions</span>
+        </label>
+        <div class="divider"></div>
+        <div>
+          <label for="setNewPin">Change Owner PIN / Password (min 4 chars)</label>
+          <input type="password" id="setNewPin" placeholder="Leave blank to keep current PIN" autocomplete="new-password" />
+        </div>
+        <button type="submit" class="btn-primary">Save Engine &amp; Security</button>
+      </form>
+
+      <!-- Tab 4: Visitor Logs -->
+      <div class="admin-pane" id="pane-logs">
+        <div class="logs-list" id="adminLogsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+  <script src="app.js"></script>
+</body>
+</html>
