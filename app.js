@@ -1,36 +1,82 @@
 /**
- * AI Assistant — Personal Chatbot Frontend
- * Hybrid Architecture:
- *   1. Uses Python backend (/api/*) when hosted with server.py (e.g. localhost:5050).
- *   2. Automatically switches to Client-Side Static Engine when hosted on GitHub Pages,
- *      so visitors on nb-cse.github.io/AI-CHATBOT/ get instant answers & live Wikipedia/Dictionary lookups!
+ * app.js — AuraMind UI Controller
+ * Handles threads, Markdown rendering, streaming, Artifact Canvas,
+ * voice I/O, drag-drop file attachments, and Studio settings.
  */
 
-const SESSION_TOKEN_KEY = "naresh_bot_admin_token";
-const STATIC_STORE_KEY = "naresh_bot_static_config_v1";
+const THREADS_KEY = "auramind_threads_v1";
+const THEME_KEY = "auramind_theme_v1";
+const SERVER_TOKEN_KEY = "auramind_server_token";
 
-const state = {
-  staticMode: false,
-  publicInfo: null,
-  history: [],
-  adminToken: sessionStorage.getItem(SESSION_TOKEN_KEY) || ""
+const appState = {
+  backendMode: false,
+  serverLiveAi: false,
+  serverToken: sessionStorage.getItem(SERVER_TOKEN_KEY) || "",
+  cfg: window.AuraEngine.loadConfig(),
+  mode: "twin",
+  threads: [],
+  activeThreadId: null,
+  attachedFile: null,
+  isGenerating: false,
+  abortStream: false,
+  lastArtifactHtml: "",
+  speechRec: null,
+  isListening: false,
+  codeRegistry: {}
 };
 
-const els = {
-  headerAvatar: document.getElementById("headerAvatar"),
-  typingAvatar: document.getElementById("typingAvatar"),
+const dom = {
+  sidebar: document.getElementById("sidebar"),
+  sidebarScrim: document.getElementById("sidebarScrim"),
+  toggleSidebarBtn: document.getElementById("toggleSidebarBtn"),
+  closeSidebarBtn: document.getElementById("closeSidebarBtn"),
+  sidebarLogo: document.getElementById("sidebarLogo"),
+  sidebarBrandName: document.getElementById("sidebarBrandName"),
+  newChatBtn: document.getElementById("newChatBtn"),
+  threadSearchInput: document.getElementById("threadSearchInput"),
+  threadList: document.getElementById("threadList"),
+  exportChatBtn: document.getElementById("exportChatBtn"),
+  openStudioBtn: document.getElementById("openStudioBtn"),
+  headerStudioBtn: document.getElementById("headerStudioBtn"),
+
   botNameDisplay: document.getElementById("botNameDisplay"),
   botTaglineDisplay: document.getElementById("botTaglineDisplay"),
-  modeBadge: document.getElementById("modeBadge"),
-  newChatBtn: document.getElementById("newChatBtn"),
-  ownerSettingsBtn: document.getElementById("ownerSettingsBtn"),
+  engineStatusBadge: document.getElementById("engineStatusBadge"),
+  themeToggleBtn: document.getElementById("themeToggleBtn"),
+  themeIconSun: document.getElementById("themeIconSun"),
+  themeIconMoon: document.getElementById("themeIconMoon"),
+  toggleCanvasBtn: document.getElementById("toggleCanvasBtn"),
 
+  modePills: document.querySelectorAll(".mode-pill"),
+  chatDropZone: document.getElementById("chatDropZone"),
+  dropOverlay: document.getElementById("dropOverlay"),
   chatMessages: document.getElementById("chatMessages"),
   typingRow: document.getElementById("typingRow"),
+  typingAvatar: document.getElementById("typingAvatar"),
+  typingLabel: document.getElementById("typingLabel"),
   suggestionsBar: document.getElementById("suggestionsBar"),
+
+  attachmentBar: document.getElementById("attachmentBar"),
+  attachmentName: document.getElementById("attachmentName"),
+  attachmentSize: document.getElementById("attachmentSize"),
+  removeAttachmentBtn: document.getElementById("removeAttachmentBtn"),
+
   chatForm: document.getElementById("chatForm"),
+  fileInput: document.getElementById("fileInput"),
+  attachBtn: document.getElementById("attachBtn"),
   chatInput: document.getElementById("chatInput"),
+  micBtn: document.getElementById("micBtn"),
   sendBtn: document.getElementById("sendBtn"),
+  sendIcon: document.getElementById("sendIcon"),
+  stopIcon: document.getElementById("stopIcon"),
+
+  canvasPane: document.getElementById("canvasPane"),
+  canvasTitle: document.getElementById("canvasTitle"),
+  canvasFrame: document.getElementById("canvasFrame"),
+  canvasCodeView: document.getElementById("canvasCodeView"),
+  downloadArtifactBtn: document.getElementById("downloadArtifactBtn"),
+  closeCanvasBtn: document.getElementById("closeCanvasBtn"),
+  canvasSegBtns: document.querySelectorAll("[data-canvas-view]"),
 
   loginModal: document.getElementById("loginModal"),
   closeLoginBtn: document.getElementById("closeLoginBtn"),
@@ -41,8 +87,9 @@ const els = {
   settingsModal: document.getElementById("settingsModal"),
   closeSettingsBtn: document.getElementById("closeSettingsBtn"),
   logoutBtn: document.getElementById("logoutBtn"),
-  adminTabs: document.querySelectorAll(".admin-tab"),
-  adminPanes: document.querySelectorAll(".admin-pane"),
+  studioScopeNote: document.getElementById("studioScopeNote"),
+  tabBtns: document.querySelectorAll(".tab-btn"),
+  tabPanes: document.querySelectorAll(".tab-pane"),
 
   panePersona: document.getElementById("pane-persona"),
   setBotName: document.getElementById("setBotName"),
@@ -63,467 +110,808 @@ const els = {
   setModelName: document.getElementById("setModelName"),
   setApiKey: document.getElementById("setApiKey"),
   apiKeyStatusBadge: document.getElementById("apiKeyStatusBadge"),
+  testApiBtn: document.getElementById("testApiBtn"),
   clearApiKeyBtn: document.getElementById("clearApiKeyBtn"),
   setAllowWeb: document.getElementById("setAllowWeb"),
+  setAllowWeather: document.getElementById("setAllowWeather"),
+  pinChangeWrap: document.getElementById("pinChangeWrap"),
   setNewPin: document.getElementById("setNewPin"),
 
+  exportConfigBtn: document.getElementById("exportConfigBtn"),
+  importConfigInput: document.getElementById("importConfigInput"),
+  resetDefaultsBtn: document.getElementById("resetDefaultsBtn"),
   adminLogsList: document.getElementById("adminLogsList"),
   toastContainer: document.getElementById("toastContainer")
 };
 
-// ==========================================================================
-// Static / GitHub Pages Fallback Store & Answer Engine
-// ==========================================================================
-const DEFAULT_STATIC_CONFIG = {
-  botName: "AI Assistant",
-  ownerName: "Naresh Behra",
-  tagline: "Ask anything — clear, thoughtful, accurate answers",
-  greeting: "Hello! 👋 How can I help you today? Feel free to ask me any question—general knowledge, coding, math, definitions, or about Naresh Behra.",
-  systemPrompt: "You are a thoughtful, clear, and highly accurate AI assistant.",
-  suggestedPrompts: [
-    "What is the main purpose of AI?",
-    "Who is Naresh Behra?",
-    "Python code for Fibonacci",
-    "Calculate 15% of 2400"
-  ],
-  aiProvider: "gemini",
-  apiKey: "",
-  modelName: "gemini-2.5-flash",
-  allowWebLookup: true,
-  pinPlainFallback: "1234",
-  kb: [
-    {
-      id: "kb_1",
-      keywords: "who is naresh, naresh behra, owner, about naresh, developer, creator, bio, linkedin",
-      question: "Who is Naresh Behra?",
-      answer: "Naresh Behra is a developer.\n\n• **GitHub:** https://github.com/NB-CSE\n• **LinkedIn:** https://www.linkedin.com/in/naresh-behra-b25269381"
-    },
-    {
-      id: "kb_2",
-      keywords: "projects, portfolio, github, built, contact book, documind",
-      question: "What projects has Naresh built?",
-      answer: "Here are some key projects built by Naresh:\n\n1. **Simple Contact Book** — Live at https://nb-cse.github.io/CONTACT_BOOK/ (Source: https://github.com/NB-CSE/CONTACT_BOOK)\n2. **DocuMind AI** — Enterprise RAG Knowledge Copilot & Multi-Agent Workspace.\n3. **Personal AI Assistant** — Interactive chatbot with owner-locked admin settings."
-    },
-    {
-      id: "kb_3",
-      keywords: "contact naresh, email naresh, reach naresh, hire, connect",
-      question: "How can I contact Naresh?",
-      answer: "You can reach Naresh Behra through:\n• **Email:** `nareshbehra911@gmail.com`\n• **GitHub:** https://github.com/NB-CSE\n• **LinkedIn:** https://www.linkedin.com/in/naresh-behra-b25269381"
-    },
-    {
-      id: "kb_4",
-      keywords: "naresh skills, tech stack, languages, programming",
-      question: "What are Naresh's technical skills?",
-      answer: "Naresh works across modern web and AI engineering:\n• **Frontend:** HTML5, CSS3, JavaScript (ES6+), Responsive UI\n• **Backend & AI:** Python, REST APIs, RAG pipelines, AI Agent workflows\n• **Tools:** Git, GitHub, GitHub Pages"
-    }
-  ],
-  logs: []
-};
-
-function getStaticConfig() {
-  try {
-    const raw = localStorage.getItem(STATIC_STORE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") return parsed;
-    }
-  } catch (_) {}
-  localStorage.setItem(STATIC_STORE_KEY, JSON.stringify(DEFAULT_STATIC_CONFIG));
-  return JSON.parse(JSON.stringify(DEFAULT_STATIC_CONFIG));
-}
-
-function saveStaticConfig(cfg) {
-  localStorage.setItem(STATIC_STORE_KEY, JSON.stringify(cfg));
-}
-
-function normalizeHinglish(text) {
-  let q = String(text || "").trim().toLowerCase().replace(/[!?.,]+$/, "").trim();
-  q = q.replace(/(.)\1{2,}/g, "$1$1");
-  const map = [
-    [/\bbadiya+\b/g, "badhiya"], [/\bbadhia+\b/g, "badhiya"], [/\bbadya+\b/g, "badhiya"],
-    [/\bekdum\b/g, "ekdam"], [/\btheek\b/g, "thik"], [/\bthk\b/g, "thik"],
-    [/\bnhi\b/g, "nahi"], [/\bkch\b/g, "kuch"], [/\bkr\b/g, "kar"],
-    [/\bkia\b/g, "kya"], [/\brha\b/g, "raha"], [/\brhe\b/g, "rahe"],
-    [/\bhun\b/g, "hoon"], [/\bhu\b/g, "hoon"], [/\byr\b/g, "yaar"], [/\bbro+\b/g, "bro"]
-  ];
-  map.forEach(([pat, rep]) => { q = q.replace(pat, rep); });
-  return q;
-}
-
-function pick(arr) {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
-
-function matchStaticHumanChat(msg) {
-  const q = normalizeHinglish(msg);
-  if (/^(h+i+|h+e+y+|h+e+l+o+|h+l+o+|y+o+|s+u+p+|hy+|namaste|hola|hi there|hey there|hello there)(\s+(bro|buddy|friend|yaar|ji|sir|mate))?$/.test(q)) {
-    return [pick(["Hello! 👋 Kaise ho? Batao aaj kya chal raha hai?", "Hey! 😊 How's it going? What's on your mind today?"]), "Chat"];
-  }
-  if (q.includes("good morning") || q === "gm") return ["Good morning! ☀️ Hope you have a great day ahead!", "Chat"];
-  if (q.includes("good night") || q === "gn") return ["Good night! 🌙 Sleep well and take care!", "Chat"];
-  if (["kya kar rahe", "kya kar raha", "kar rahe ho", "kya chal raha", "kya ho raha", "aur batao", "or batao"].some((p) => q.includes(p))) {
-    return [pick(["Bas yahin hoon, aapke messages ka wait kar raha tha! 😊 Aap batao kya kar rahe ho abhi?", "Kuch khaas nahi, bas fresh ideas aur sawalon ke liye ready baitha hoon! 😄 Aap sunao!"]), "Chat"];
-  }
-  if (["what are you doing", "what r u doing", "wyd", "what's up", "whats up"].some((p) => q.includes(p))) {
-    return ["Just hanging out here and ready to chat! 😊 What are you up to today?", "Chat"];
-  }
-  if (["kaise ho", "kya haal", "kaisa hai", "sab thik", "sab badhiya"].some((p) => q.includes(p))) {
-    return ["Main ekdam badhiya hoon! 😊 Aap sunao, aap kaise ho?", "Chat"];
-  }
-  if (["how are you", "how r u", "how's it going"].some((p) => q.includes(p))) {
-    return ["I'm doing great, thanks for asking! 😊 How about you?", "Chat"];
-  }
-  if (["ekdam badhiya", "ekdam mast", "ekdam thik", "sab badhiya", "sab mast", "i am fine", "im fine", "i'm fine"].some((p) => q.includes(p)) || ["fine", "good", "great", "mast", "badhiya", "thik", "awesome"].includes(q)) {
-    return [pick(["Arre wah, sun kar accha laga! 😄 Batao, aaj kis topic par baat karein?", "Sahi hai! 😎 Koi sawal hai, coding karni hai, ya bas chill chat?"]), "Chat"];
-  }
-  if (["kuch nahi", "nothing", "nothing much", "nm", "chill", "chilling", "just chilling", "timepass"].includes(q)) {
-    return ["Haha, chill time bhi zaroori hai! 😄 Chaho toh koi random fact, tech topic, ya coding puzzle try karein?", "Chat"];
-  }
-  if (q.split(/\s+/).some((w) => ["haha", "hahaha", "lol", "lmao", "hehe"].includes(w))) {
-    return ["Haha 😄", "Chat"];
-  }
-  if (["nice", "cool", "wah", "sahi hai", "ok", "okay", "hmm", "acha", "accha", "haan", "ha", "yes", "no", "nahi"].includes(q)) {
-    return ["Cool! 😊 Aur kuch poochhna ya discuss karna ho toh batao.", "Chat"];
-  }
-  if (["khana khaya", "lunch", "dinner", "breakfast"].some((p) => q.includes(p))) {
-    return ["Haha, main toh digital hoon—electricity aur code hi mera khana hai! 😄 Aapne khaya?", "Chat"];
-  }
-  if (/^(thanks|thank you|thx|shukriya|dhanyawad)/.test(q)) {
-    return ["You're very welcome! 😊 Anytime!", "Chat"];
-  }
-  if (/^(bye|byee|tata|see you|alvida)/.test(q)) {
-    return ["Bye! 👋 Take care and come back anytime!", "Chat"];
-  }
-  return [null, null];
-}
-
-function matchStaticKb(query, kbItems) {
-  const qLower = query.toLowerCase();
-  const qWords = new Set(qLower.match(/[a-z0-9]+/g) || []);
-  let best = null;
-  let bestScore = 0;
-
-  kbItems.forEach((item) => {
-    const kwTokens = new Set((item.keywords || "").toLowerCase().match(/[a-z0-9]+/g) || []);
-    const qTokens = new Set((item.question || "").toLowerCase().match(/[a-z0-9]+/g) || []);
-    let score = 0;
-    qWords.forEach((w) => {
-      if (kwTokens.has(w)) score += 3;
-      else if (qTokens.has(w) && w.length > 2) score += 2;
-    });
-    (item.keywords || "").split(",").forEach((kw) => {
-      const k = kw.trim().toLowerCase();
-      if (k && qLower.includes(k)) score += 6;
-    });
-    if (score > bestScore) {
-      bestScore = score;
-      best = item;
-    }
-  });
-  return bestScore >= 4 ? best : null;
-}
-
-const STATIC_TOPICS = [
-  [["purpose of ai", "main purpose of ai", "what is ai", "artificial intelligence"], "Artificial Intelligence (AI) is designed to perform tasks requiring human intelligence—automation, assisting coding & research, data-driven decisions, and natural human-computer interaction."],
-  [["machine learning", "what is ml", "deep learning"], "**Machine Learning (ML)** teaches computers to learn patterns from data (**Supervised**, **Unsupervised**, and **Reinforcement Learning**). **Deep Learning** uses multi-layered neural networks for vision, speech, and LLMs."],
-  [["what is rag", "rag in ai", "retrieval augmented"], "**RAG (Retrieval-Augmented Generation)** retrieves relevant facts from external documents before generating an answer—improving accuracy and reducing hallucinations."],
-  [["fibonacci"], "Here is **Fibonacci** in Python:\n\n```python\ndef fibonacci(n):\n    a, b = 0, 1\n    res = []\n    for _ in range(n):\n        res.append(a)\n        a, b = b, a + b\n    return res\n\nprint(fibonacci(10))\n```"],
-  [["palindrome"], "Palindrome check in Python:\n\n```python\ndef is_palindrome(s):\n    c = ''.join(ch.lower() for ch in str(s) if ch.isalnum())\n    return c == c[::-1]\n```"],
-  [["what is api", "rest api", "api"], "An **API** lets software systems communicate. **REST APIs** use HTTP (`GET`, `POST`, `PUT`, `DELETE`) with JSON payloads."],
-  [["what is html", "html"], "**HTML** defines the structure of web pages using semantic tags (`<header>`, `<main>`, `<section>`, `<form>`)."],
-  [["what is css", "css"], "**CSS** controls layout, colors, typography, and responsiveness using Flexbox, CSS Grid, and Media Queries."],
-  [["javascript", "what is js"], "**JavaScript** powers interactive web pages, DOM manipulation, `fetch` API calls, and server-side apps via Node.js."],
-  [["python", "what is python"], "**Python** is a versatile, readable programming language used for AI/ML, backend APIs (FastAPI/Django), data science, and automation."],
-  [["git", "github"], "**Git** tracks code history (`git add`, `git commit`, `git push`), while **GitHub** hosts repositories for collaboration and GitHub Pages."]
-];
-
-const STATIC_CAPITALS = {
-  india: "New Delhi", usa: "Washington, D.C.", "united states": "Washington, D.C.",
-  uk: "London", france: "Paris", germany: "Berlin", japan: "Tokyo",
-  china: "Beijing", australia: "Canberra", canada: "Ottawa", nepal: "Kathmandu"
-};
-
-async function staticGenerateReply(message, cfg) {
-  const qLower = message.trim().toLowerCase();
-
-  // Optional browser-side Gemini API if owner configured a key in Static Mode
-  if ((cfg.apiKey || "").trim() && cfg.aiProvider === "gemini") {
-    try {
-      const kbCtx = (cfg.kb || []).map((i) => `- ${i.question}: ${i.answer}`).join("\n");
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.modelName || "gemini-2.5-flash")}:generateContent?key=${encodeURIComponent(cfg.apiKey.trim())}`;
-      const resp = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: `${cfg.systemPrompt}\n\nKnowledge Base:\n${kbCtx}` }] },
-          contents: [{ role: "user", parts: [{ text: message }] }]
-        })
-      });
-      if (resp.ok) {
-        const d = await resp.json();
-        const txt = d?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (txt) return [txt.trim(), "Live AI (Gemini)"];
-      }
-    } catch (_) {}
-  }
-
-  const [chatR, chatS] = matchStaticHumanChat(message);
-  if (chatR) return [chatR, chatS];
-
-  const kbHit = matchStaticKb(message, cfg.kb || []);
-  if (kbHit) return [kbHit.answer, `Knowledge • ${kbHit.question}`];
-
-  // Percentage
-  const mPct = qLower.match(/(\d+(?:\.\d+)?)\s*(?:%|percent)\s+of\s+(\d+(?:\.\d+)?)/);
-  if (mPct) {
-    const val = (parseFloat(mPct[1]) / 100) * parseFloat(mPct[2]);
-    return [`**${mPct[1]}% of ${mPct[2]}** is **${Number.isInteger(val) ? val : val.toFixed(4)}**.`, "Calculator"];
-  }
-
-  // Unit conversions (km <-> miles)
-  const mConv = qLower.match(/(-?\d+(?:\.\d+)?)\s*(km|miles?|kg|lbs?|c|f)\s+(?:to|in|into)\s+(km|miles?|kg|lbs?|c|f)\b/);
-  if (mConv) {
-    const v = parseFloat(mConv[1]);
-    const s = mConv[2].replace(/s$/, ""), d = mConv[3].replace(/s$/, "");
-    let out = null;
-    if (s === "km" && d === "mile") out = v * 0.621371;
-    else if (s === "mile" && d === "km") out = v * 1.60934;
-    else if (s === "kg" && d === "lb") out = v * 2.20462;
-    else if (s === "lb" && d === "kg") out = v * 0.453592;
-    else if (s === "c" && d === "f") out = (v * 9) / 5 + 32;
-    else if (s === "f" && d === "c") out = ((v - 32) * 5) / 9;
-    if (out !== null) return [`**${mConv[1]} ${mConv[2]}** is equal to **${Number(out.toFixed(4))} ${mConv[3]}**.`, "Unit Converter"];
-  }
-
-  // Safe arithmetic
-  const mathExpr = qLower.replace(/^(calculate|solve|what is|eval|compute)\s+/, "").replace(/[?=.]+$/, "").trim();
-  if (/^[0-9+\-*/().\s]+$/.test(mathExpr) && /\d/.test(mathExpr)) {
-    try {
-      const res = Function(`"use strict"; return (${mathExpr})`)();
-      if (typeof res === "number" && Number.isFinite(res)) {
-        return [`\`${mathExpr}\` equals **${Number.isInteger(res) ? res : Number(res.toFixed(6))}**.`, "Calculator"];
-      }
-    } catch (_) {}
-  }
-
-  // Capitals
-  const mCap = qLower.match(/capital of\s+([a-z\s]+)/);
-  if (mCap) {
-    const c = mCap[1].replace(/[?!.]+$/, "").trim();
-    if (STATIC_CAPITALS[c]) return [`The capital of **${c.replace(/\b\w/g, (l) => l.toUpperCase())}** is **${STATIC_CAPITALS[c]}**.`, "Fact Lookup"];
-  }
-
-  // Topics
-  for (const [kws, ans] of STATIC_TOPICS) {
-    if (kws.some((k) => qLower.includes(k))) return [ans, "AI Assistant"];
-  }
-
-  // CORS Dictionary + Wikipedia Lookup
-  if (cfg.allowWebLookup !== false) {
-    const dictMatch = message.trim().match(/^(?:define|meaning of)\s+([a-zA-Z]+)[?!.]*$/i);
-    if (dictMatch) {
-      try {
-        const dr = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(dictMatch[1])}`);
-        if (dr.ok) {
-          const dd = await dr.json();
-          const def = dd?.[0]?.meanings?.[0]?.definitions?.[0]?.definition;
-          if (def) return [`**${dd[0].word}** ${dd[0].phonetic || ""}\n• ${def}`, "Dictionary"];
-        }
-      } catch (_) {}
-    }
-
-    try {
-      const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json&origin=*&srsearch=${encodeURIComponent(message.trim())}`;
-      const wr = await fetch(searchUrl);
-      if (wr.ok) {
-        const wd = await wr.json();
-        const title = wd?.query?.search?.[0]?.title;
-        if (title) {
-          const sr = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`);
-          if (sr.ok) {
-            const sd = await sr.json();
-            if (sd.extract) {
-              const pageUrl = sd?.content_urls?.desktop?.page || "";
-              return [`**${sd.title}**\n\n${sd.extract}${pageUrl ? `\n\nSource: ${pageUrl}` : ""}`, "Knowledge Lookup"];
-            }
-          }
-        }
-      }
-    } catch (_) {}
-  }
-
-  return ["Got it! Tell me a little more about what you're looking for so I can give you the best answer. 😊", "Chat"];
-}
-
-// ==========================================================================
-// Helpers
-// ==========================================================================
-function escapeHtml(str) {
-  return String(str || "")
+// =========================================================================
+// Helpers & Markdown Renderer
+// =========================================================================
+function escapeHtml(text) {
+  return String(text || "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 }
 
-function formatMessageText(text) {
-  let html = escapeHtml(text);
-  html = html.replace(/```(?:\w+)?\n([\s\S]*?)```/g, '<pre class="chat-code"><code>$1</code></pre>');
-  html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
-  html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
-  html = html.replace(/\*(.+?)\*/g, "<em>$1</em>");
-  html = html.replace(/(https?:\/\/[^\s<]+?)([.,!?;:)\]]*)(?=\s|<br>|$)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>$2');
-  html = html.replace(/\n/g, "<br>").replace(/<\/pre><br>/g, "</pre>");
-  return html;
-}
-
-function getInitials(name) {
-  const parts = String(name || "AI").trim().split(/\s+/).filter(Boolean);
+function initials(name) {
+  const parts = String(name || "NB").trim().split(/\s+/).filter(Boolean);
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
 function showToast(msg) {
-  const t = document.createElement("div");
-  t.className = "toast";
-  t.textContent = msg;
-  els.toastContainer.appendChild(t);
-  setTimeout(() => t.remove(), 3000);
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = msg;
+  dom.toastContainer.appendChild(el);
+  setTimeout(() => el.remove(), 2800);
 }
 
-// ==========================================================================
-// Public Chat Initialization & Messaging
-// ==========================================================================
-function applyPublicInfoToUI(info, resetMessages) {
-  state.publicInfo = info;
-  const initials = getInitials(info.ownerName || info.botName);
-  els.headerAvatar.textContent = initials;
-  els.typingAvatar.textContent = initials;
-  els.botNameDisplay.textContent = info.botName || "AI Assistant";
-  els.botTaglineDisplay.textContent = info.tagline || "";
-  els.modeBadge.textContent = info.liveAiEnabled ? "Live AI Active" : "Online";
-  document.title = `${info.botName} — Personal Chatbot`;
+function formatInlineMarkdown(text) {
+  let out = escapeHtml(text);
+  out = out.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+  out = out.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/\*(.+?)\*/g, "<em>$1</em>");
+  out = out.replace(
+    /(https?:\/\/[^\s<]+?)([.,!?;:)\]]*)(?=\s|$)/g,
+    '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>$2'
+  );
+  return out;
+}
 
-  const prompts = info.suggestedPrompts || [];
-  els.suggestionsBar.innerHTML = prompts
+function renderMarkdown(rawText, registerCode = true) {
+  const codePlaceholders = [];
+  let textWithTokens = String(rawText || "").replace(/```(\w*)\r?\n([\s\S]*?)```/g, (_, lang, code) => {
+    const idx = codePlaceholders.length;
+    const cleanLang = (lang || "code").toLowerCase();
+    const id = `code_${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${idx}`;
+    if (registerCode) {
+      appState.codeRegistry[id] = { lang: cleanLang, code: code.trimEnd() };
+    }
+    const canPreview = cleanLang === "html" || cleanLang === "svg" || code.trim().startsWith("<!DOCTYPE") || code.trim().startsWith("<svg");
+
+    const blockHtml = `
+      <div class="code-block-card">
+        <div class="code-block-head">
+          <span>${escapeHtml(cleanLang)}</span>
+          <div class="code-actions">
+            ${canPreview ? `<button type="button" class="code-btn preview-btn" data-preview-id="${id}">Preview Live</button>` : ""}
+            <button type="button" class="code-btn" data-copy-id="${id}">Copy</button>
+          </div>
+        </div>
+        <pre><code>${escapeHtml(code.trimEnd())}</code></pre>
+      </div>`;
+    codePlaceholders.push(blockHtml);
+    return `\n@@CODE_BLOCK_${idx}@@\n`;
+  });
+
+  const lines = textWithTokens.split(/\r?\n/);
+  const htmlParts = [];
+  let inUl = false;
+  let inOl = false;
+
+  const closeLists = () => {
+    if (inUl) { htmlParts.push("</ul>"); inUl = false; }
+    if (inOl) { htmlParts.push("</ol>"); inOl = false; }
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      closeLists();
+      continue;
+    }
+
+    const tokenMatch = line.match(/^@@CODE_BLOCK_(\d+)@@$/);
+    if (tokenMatch) {
+      closeLists();
+      htmlParts.push(codePlaceholders[Number(tokenMatch[1])]);
+      continue;
+    }
+
+    if (line.startsWith("### ")) {
+      closeLists();
+      htmlParts.push(`<h3>${formatInlineMarkdown(line.slice(4))}</h3>`);
+    } else if (line.startsWith("## ") || line.startsWith("# ")) {
+      closeLists();
+      const content = line.replace(/^#{1,3}\s+/, "");
+      htmlParts.push(`<h2>${formatInlineMarkdown(content)}</h2>`);
+    } else if (line.startsWith("> ")) {
+      closeLists();
+      htmlParts.push(`<blockquote>${formatInlineMarkdown(line.slice(2))}</blockquote>`);
+    } else if (/^[-*•]\s+/.test(line)) {
+      if (inOl) { htmlParts.push("</ol>"); inOl = false; }
+      if (!inUl) { htmlParts.push("<ul>"); inUl = true; }
+      htmlParts.push(`<li>${formatInlineMarkdown(line.replace(/^[-*•]\s+/, ""))}</li>`);
+    } else if (/^\d+\.\s+/.test(line)) {
+      if (inUl) { htmlParts.push("</ul>"); inUl = false; }
+      if (!inOl) { htmlParts.push("<ol>"); inOl = true; }
+      htmlParts.push(`<li>${formatInlineMarkdown(line.replace(/^\d+\.\s+/, ""))}</li>`);
+    } else {
+      closeLists();
+      htmlParts.push(`<p>${formatInlineMarkdown(line)}</p>`);
+    }
+  }
+  closeLists();
+  return htmlParts.join("");
+}
+
+function renderToolCardHtml(card) {
+  if (!card) return "";
+  if (card.type === "weather") {
+    const loc = [card.city, card.region, card.country].filter(Boolean).join(", ");
+    return `
+      <div class="tool-card">
+        <div class="weather-widget-top">
+          <div>
+            <strong>${escapeHtml(loc)}</strong>
+            <div class="note-muted">${escapeHtml(card.desc)} &bull; ${card.isDay ? "Daytime" : "Nighttime"}</div>
+          </div>
+          <div class="weather-temp-big">${card.icon} ${Number(card.temp).toFixed(1)}°C</div>
+        </div>
+        <div class="weather-grid">
+          <div class="weather-stat"><span>Feels Like</span><strong>${Number(card.apparent).toFixed(1)}°C</strong></div>
+          <div class="weather-stat"><span>Humidity</span><strong>${card.humidity}%</strong></div>
+          <div class="weather-stat"><span>Wind</span><strong>${card.wind} km/h</strong></div>
+        </div>
+      </div>`;
+  }
+  if (card.type === "dictionary") {
+    return `
+      <div class="tool-card">
+        <div><strong>${escapeHtml(card.word)}</strong> <span class="note-muted">${escapeHtml(card.phonetic)} &bull; <em>${escapeHtml(card.partOfSpeech)}</em></span></div>
+        <p style="margin-top:6px;">${escapeHtml(card.definition)}</p>
+        ${card.example ? `<p class="note-muted" style="margin-top:4px;">"${escapeHtml(card.example)}"</p>` : ""}
+      </div>`;
+  }
+  if (card.type === "wiki") {
+    return `
+      <div class="tool-card">
+        <div><strong>${escapeHtml(card.title)}</strong></div>
+        ${card.description ? `<div class="note-muted">${escapeHtml(card.description)}</div>` : ""}
+        ${card.url ? `<div style="margin-top:6px;"><a href="${escapeHtml(card.url)}" target="_blank" rel="noopener noreferrer">Read full article on Wikipedia &rarr;</a></div>` : ""}
+      </div>`;
+  }
+  return "";
+}
+
+// =========================================================================
+// Theme & Mode Setup
+// =========================================================================
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  localStorage.setItem(THEME_KEY, theme);
+  const isDark = theme === "dark";
+  dom.themeIconSun.style.display = isDark ? "block" : "none";
+  dom.themeIconMoon.style.display = isDark ? "none" : "block";
+}
+
+function setMode(mode) {
+  appState.mode = mode;
+  document.documentElement.setAttribute("data-mode", mode);
+  dom.modePills.forEach((btn) => {
+    const active = btn.dataset.mode === mode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  renderSuggestions();
+}
+
+// =========================================================================
+// Thread Persistence & Sidebar
+// =========================================================================
+function loadThreads() {
+  try {
+    const raw = localStorage.getItem(THREADS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length) {
+        appState.threads = parsed;
+        appState.activeThreadId = parsed[0].id;
+        return;
+      }
+    }
+  } catch (_) {}
+  createNewThread(false);
+}
+
+function saveThreads() {
+  localStorage.setItem(THREADS_KEY, JSON.stringify(appState.threads.slice(0, 30)));
+}
+
+function getActiveThread() {
+  return appState.threads.find((t) => t.id === appState.activeThreadId) || appState.threads[0];
+}
+
+function createNewThread(switchNow = true) {
+  const thread = {
+    id: "thr_" + Date.now(),
+    title: "New Conversation",
+    updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    messages: []
+  };
+  appState.threads.unshift(thread);
+  appState.activeThreadId = thread.id;
+  saveThreads();
+  if (switchNow) {
+    renderThreadList();
+    renderChatView();
+    closeMobileSidebar();
+  }
+}
+
+function deleteThread(id) {
+  appState.threads = appState.threads.filter((t) => t.id !== id);
+  if (!appState.threads.length) {
+    createNewThread(false);
+  } else if (appState.activeThreadId === id) {
+    appState.activeThreadId = appState.threads[0].id;
+  }
+  saveThreads();
+  renderThreadList();
+  renderChatView();
+}
+
+function renderThreadList() {
+  const filter = (dom.threadSearchInput.value || "").trim().toLowerCase();
+  const visible = appState.threads.filter((t) => t.title.toLowerCase().includes(filter));
+
+  if (!visible.length) {
+    dom.threadList.innerHTML = `<div class="note-muted" style="padding:8px;">No matching chats.</div>`;
+    return;
+  }
+
+  dom.threadList.innerHTML = visible
+    .map(
+      (t) => `
+      <div class="thread-item ${t.id === appState.activeThreadId ? "active" : ""}" data-thread-id="${escapeHtml(t.id)}">
+        <div class="thread-info">
+          <div class="thread-title">${escapeHtml(t.title)}</div>
+          <div class="thread-meta">${escapeHtml(t.updatedAt)} &bull; ${t.messages.length} msgs</div>
+        </div>
+        <button type="button" class="thread-del" data-del-thread="${escapeHtml(t.id)}" title="Delete">&times;</button>
+      </div>`
+    )
+    .join("");
+}
+
+function renderSuggestions() {
+  const modePrompts = window.AuraEngine.MODE_CONFIG[appState.mode]?.prompts || [];
+  const prompts = appState.mode === "twin" && appState.cfg.suggestedPrompts?.length
+    ? appState.cfg.suggestedPrompts
+    : modePrompts;
+
+  dom.suggestionsBar.innerHTML = prompts
     .map((p) => `<button type="button" class="suggest-chip" data-prompt="${escapeHtml(p)}">${escapeHtml(p)}</button>`)
     .join("");
-
-  if (resetMessages || els.chatMessages.children.length === 0) {
-    els.chatMessages.innerHTML = "";
-    state.history = [];
-    appendMessage("bot", info.greeting || "Hello! Ask me anything.", "Welcome");
-  }
 }
 
-async function loadPublicInfo(resetMessages = false) {
-  try {
-    const res = await fetch("/api/public/info");
-    const ctype = res.headers.get("content-type") || "";
-    if (!res.ok || !ctype.includes("application/json")) {
-      throw new Error("Static hosting detected");
-    }
-    state.staticMode = false;
-    const info = await res.json();
-    applyPublicInfoToUI(info, resetMessages);
-  } catch (_) {
-    // Running on GitHub Pages / static host
-    state.staticMode = true;
-    const cfg = getStaticConfig();
-    applyPublicInfoToUI({
-      botName: cfg.botName,
-      ownerName: cfg.ownerName,
-      tagline: cfg.tagline,
-      greeting: cfg.greeting,
-      suggestedPrompts: cfg.suggestedPrompts,
-      liveAiEnabled: Boolean((cfg.apiKey || "").trim())
-    }, resetMessages);
-  }
+// =========================================================================
+// Chat Rendering & Streaming
+// =========================================================================
+function applyBrandingToUI() {
+  const cfg = appState.cfg;
+  const init = initials(cfg.ownerName || cfg.botName);
+  dom.sidebarLogo.textContent = init;
+  dom.typingAvatar.textContent = init;
+  dom.sidebarBrandName.textContent = cfg.botName || "AuraMind";
+  dom.botNameDisplay.textContent = cfg.botName || "AuraMind";
+  dom.botTaglineDisplay.textContent = cfg.tagline || "";
+  document.title = `${cfg.botName || "AuraMind"} — Personal AI Studio`;
+
+  const hasKey = Boolean((cfg.apiKey || "").trim()) || appState.backendMode;
+  dom.engineStatusBadge.textContent = (cfg.apiKey || "").trim()
+    ? `${cfg.aiProvider.toUpperCase()} Live`
+    : appState.backendMode
+      ? "Backend Active"
+      : "Smart Engine";
 }
 
-function appendMessage(role, text, metaLabel = "") {
+function buildMessageElement(msg, index) {
   const row = document.createElement("div");
-  row.className = `msg-row ${role === "user" ? "user" : "bot"}`;
+  row.className = `msg-row ${msg.role === "user" ? "user" : "bot"}`;
+  const init = msg.role === "user" ? "YOU" : initials(appState.cfg.ownerName || "AI");
 
-  const initials = role === "user" ? "YOU" : getInitials(state.publicInfo?.ownerName || "AI");
-  const bodyHtml = role === "user" ? escapeHtml(text) : formatMessageText(text);
+  const contentHtml = msg.role === "user"
+    ? `<p>${escapeHtml(msg.text)}</p>${msg.attachmentName ? `<div class="note-muted" style="margin-top:6px;">📎 Attached: ${escapeHtml(msg.attachmentName)}</div>` : ""}`
+    : `${renderMarkdown(msg.text)}${renderToolCardHtml(msg.toolCard)}`;
+
+  const actionsHtml = msg.role === "bot"
+    ? `<div class="msg-actions">
+         <button type="button" class="msg-act-btn" data-speak-idx="${index}">Speak</button>
+         <button type="button" class="msg-act-btn" data-copy-msg="${index}">Copy</button>
+         ${index > 0 ? `<button type="button" class="msg-act-btn" data-regen-idx="${index}">Retry</button>` : ""}
+       </div>`
+    : "";
 
   row.innerHTML = `
-    <div class="msg-avatar">${escapeHtml(initials)}</div>
-    <div class="msg-content">
-      <div class="msg-bubble">${bodyHtml}</div>
-      ${metaLabel ? `<div class="msg-meta">${escapeHtml(metaLabel)}</div>` : ""}
+    <div class="avatar-badge ${msg.role === "user" ? "user" : "bot"}">${escapeHtml(init)}</div>
+    <div class="msg-body-wrap">
+      <div class="msg-bubble">${contentHtml}</div>
+      <div class="msg-footer">
+        <span class="msg-meta">${escapeHtml(msg.meta || "")}</span>
+        ${actionsHtml}
+      </div>
     </div>
   `;
-
-  els.chatMessages.appendChild(row);
-  els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+  return row;
 }
 
-async function sendMessage(text) {
-  const clean = text.trim();
-  if (!clean) return;
+function renderChatView() {
+  appState.codeRegistry = {};
+  const thread = getActiveThread();
+  dom.chatMessages.innerHTML = "";
 
-  appendMessage("user", clean);
-  els.chatInput.value = "";
-  els.sendBtn.disabled = true;
-  els.typingRow.style.display = "flex";
-  els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+  if (!thread.messages.length) {
+    const hero = document.createElement("div");
+    hero.className = "welcome-hero";
+    hero.innerHTML = `
+      <h2>Welcome to ${escapeHtml(appState.cfg.botName)}</h2>
+      <div class="welcome-greeting" style="margin-bottom:14px;color:var(--muted);font-size:0.88rem;line-height:1.55;">${renderMarkdown(appState.cfg.greeting, false)}</div>
+      <div class="capability-grid">
+        <button type="button" class="cap-card" data-quick-mode="explorer" data-quick-prompt="Weather in Delhi">
+          <span class="cap-title">🌤️ Live Weather Card</span>
+          <span class="cap-sub">Real-time Open-Meteo metrics in chat</span>
+        </button>
+        <button type="button" class="cap-card" data-quick-mode="coder" data-quick-prompt="Build a live digital clock widget in HTML">
+          <span class="cap-title">🎨 Live Artifact Canvas</span>
+          <span class="cap-sub">Run generated HTML/CSS/JS side-by-side</span>
+        </button>
+        <button type="button" class="cap-card" data-quick-mode="math" data-quick-prompt="Calculate (45 * 12) + sqrt(144)">
+          <span class="cap-title">🧮 Math &amp; Unit Engine</span>
+          <span class="cap-sub">Safe expression solver &amp; unit converter</span>
+        </button>
+        <button type="button" class="cap-card" data-quick-action="attach">
+          <span class="cap-title">📎 Drop &amp; Chat (Mini-RAG)</span>
+          <span class="cap-sub">Attach .txt, .py, .json, .csv &amp; ask questions</span>
+        </button>
+      </div>
+    `;
+    dom.chatMessages.appendChild(hero);
+  } else {
+    thread.messages.forEach((msg, idx) => {
+      dom.chatMessages.appendChild(buildMessageElement(msg, idx));
+    });
+  }
+
+  dom.chatMessages.scrollTop = dom.chatMessages.scrollHeight;
+}
+
+function setGeneratingState(active) {
+  appState.isGenerating = active;
+  dom.sendIcon.style.display = active ? "none" : "block";
+  dom.stopIcon.style.display = active ? "block" : "none";
+  dom.typingRow.style.display = active ? "flex" : "none";
+  dom.sendBtn.setAttribute("aria-label", active ? "Stop generating" : "Send message");
+}
+
+async function streamBotMessage(fullText, meta, toolCard) {
+  const thread = getActiveThread();
+  const msgObj = { role: "bot", text: "", meta, toolCard };
+  thread.messages.push(msgObj);
+  const idx = thread.messages.length - 1;
+
+  // Create live row
+  const rowEl = buildMessageElement(msgObj, idx);
+  const bubbleEl = rowEl.querySelector(".msg-bubble");
+  dom.chatMessages.appendChild(rowEl);
+
+  const words = fullText.split(/(\s+)/);
+  let built = "";
+  const chunkSize = words.length > 140 ? 6 : 3;
+
+  for (let i = 0; i < words.length; i += chunkSize) {
+    if (appState.abortStream) break;
+    built += words.slice(i, i + chunkSize).join("");
+    msgObj.text = built;
+    bubbleEl.innerHTML = renderMarkdown(built, false);
+    dom.chatMessages.scrollTop = dom.chatMessages.scrollHeight;
+    await new Promise((r) => setTimeout(r, 16));
+  }
+
+  msgObj.text = appState.abortStream ? built + " *(stopped)*" : fullText;
+  bubbleEl.innerHTML = `${renderMarkdown(msgObj.text)}${renderToolCardHtml(toolCard)}`;
+
+  // Auto-open Canvas if an HTML artifact was generated
+  const codeIds = Object.keys(appState.codeRegistry);
+  const lastId = codeIds[codeIds.length - 1];
+  if (lastId && (appState.codeRegistry[lastId].lang === "html" || appState.codeRegistry[lastId].lang === "svg")) {
+    const code = appState.codeRegistry[lastId].code;
+    if (code.includes("<!DOCTYPE") || code.includes("<svg") || code.includes("<style")) {
+      openCanvas(code, "Interactive Preview");
+    }
+  }
+
+  saveThreads();
+  renderThreadList();
+  dom.chatMessages.scrollTop = dom.chatMessages.scrollHeight;
+}
+
+async function handleUserMessage(rawText) {
+  const clean = rawText.trim();
+  if (!clean || appState.isGenerating) return;
+
+  const thread = getActiveThread();
+  if (thread.messages.length === 0) {
+    thread.title = clean.slice(0, 38) + (clean.length > 38 ? "..." : "");
+    // Remove welcome hero on first message
+    dom.chatMessages.innerHTML = "";
+  }
+
+  const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const userMsg = {
+    role: "user",
+    text: clean,
+    meta: timeStr,
+    attachmentName: appState.attachedFile?.name || ""
+  };
+  thread.messages.push(userMsg);
+  thread.updatedAt = timeStr;
+  dom.chatMessages.appendChild(buildMessageElement(userMsg, thread.messages.length - 1));
+
+  const currentAttachment = appState.attachedFile;
+  clearAttachment();
+  dom.chatInput.value = "";
+  dom.chatInput.style.height = "auto";
+  dom.chatMessages.scrollTop = dom.chatMessages.scrollHeight;
+
+  appState.abortStream = false;
+  setGeneratingState(true);
+  dom.typingLabel.textContent = currentAttachment ? `Analyzing ${currentAttachment.name}...` : "Thinking...";
 
   try {
-    if (state.staticMode) {
-      const cfg = getStaticConfig();
-      const [reply, source] = await staticGenerateReply(clean, cfg);
-      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      cfg.logs.unshift({ query: clean.slice(0, 100), source, timestamp: timeStr });
-      cfg.logs = cfg.logs.slice(0, 50);
-      saveStaticConfig(cfg);
-      state.history.push({ role: "user", text: clean });
-      state.history.push({ role: "assistant", text: reply });
-      appendMessage("bot", reply, `${source} • ${timeStr}`);
-    } else {
+    let replyData;
+    if (appState.backendMode && appState.serverLiveAi && !(appState.cfg.apiKey || "").trim() && !currentAttachment) {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: clean, history: state.history })
+        body: JSON.stringify({
+          message: clean,
+          mode: appState.mode,
+          history: thread.messages.slice(-10).map((m) => ({ role: m.role === "user" ? "user" : "assistant", text: m.text }))
+        })
       });
-      const data = await res.json();
-
-      if (!res.ok) {
-        appendMessage("bot", data.error || "Sorry, something went wrong.", "Error");
-      } else {
-        state.history.push({ role: "user", text: clean });
-        state.history.push({ role: "assistant", text: data.reply });
-        appendMessage("bot", data.reply, `${data.source} • ${data.timestamp}`);
+      if (res.ok) {
+        const d = await res.json();
+        replyData = { text: d.reply, source: d.source || "Server", toolCard: d.toolCard };
       }
     }
+
+    if (!replyData) {
+      const history = thread.messages.slice(0, -1).map((m) => ({
+        role: m.role === "user" ? "user" : "assistant",
+        text: m.text
+      }));
+      replyData = await window.AuraEngine.generateAssistantResponse({
+        message: clean,
+        history,
+        cfg: appState.cfg,
+        mode: appState.mode,
+        attachedFile: currentAttachment
+      });
+    }
+
+    // Save log
+    appState.cfg.logs = [
+      { query: clean.slice(0, 90), source: replyData.source, time: timeStr },
+      ...(appState.cfg.logs || [])
+    ].slice(0, 40);
+    window.AuraEngine.saveConfig(appState.cfg);
+
+    dom.typingRow.style.display = "none";
+    await streamBotMessage(replyData.text, `${replyData.source} • ${timeStr}`, replyData.toolCard);
   } catch (err) {
-    appendMessage("bot", "Could not process your request right now. Please try again.", "Notice");
+    dom.typingRow.style.display = "none";
+    await streamBotMessage("Something went wrong while generating a reply. Please try again.", "Notice");
   } finally {
-    els.typingRow.style.display = "none";
-    els.sendBtn.disabled = false;
-    els.chatInput.focus();
+    setGeneratingState(false);
+    dom.chatInput.focus();
   }
 }
 
-els.chatForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  sendMessage(els.chatInput.value);
+// =========================================================================
+// Live Artifact Canvas
+// =========================================================================
+function openCanvas(code, title = "Live Canvas") {
+  appState.lastArtifactHtml = code;
+  dom.canvasTitle.textContent = title;
+  dom.canvasFrame.srcdoc = code;
+  dom.canvasCodeView.querySelector("code").textContent = code;
+  dom.canvasPane.classList.add("open");
+  dom.toggleCanvasBtn.style.display = "inline-flex";
+}
+
+function closeCanvas() {
+  dom.canvasPane.classList.remove("open");
+}
+
+dom.closeCanvasBtn.addEventListener("click", closeCanvas);
+dom.toggleCanvasBtn.addEventListener("click", () => {
+  dom.canvasPane.classList.toggle("open");
 });
 
-els.suggestionsBar.addEventListener("click", (e) => {
+dom.canvasSegBtns.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    dom.canvasSegBtns.forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    const isCode = btn.dataset.canvasView === "code";
+    dom.canvasFrame.style.display = isCode ? "none" : "block";
+    dom.canvasCodeView.style.display = isCode ? "block" : "none";
+  });
+});
+
+dom.downloadArtifactBtn.addEventListener("click", () => {
+  if (!appState.lastArtifactHtml) return;
+  const blob = new Blob([appState.lastArtifactHtml], { type: "text/html" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "auramind-artifact.html";
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast("Downloaded auramind-artifact.html");
+});
+
+// =========================================================================
+// Attachments & Drag-and-Drop
+// =========================================================================
+function handleFileObject(file) {
+  if (!file) return;
+  if (file.size > 260000) {
+    showToast("File is too large (max 250 KB).");
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    appState.attachedFile = { name: file.name, size: file.size, content: String(reader.result || "") };
+    dom.attachmentName.textContent = file.name;
+    dom.attachmentSize.textContent = `${Math.max(1, Math.round(file.size / 1024))} KB`;
+    dom.attachmentBar.style.display = "block";
+    showToast(`Attached ${file.name}`);
+  };
+  reader.readAsText(file);
+}
+
+function clearAttachment() {
+  appState.attachedFile = null;
+  dom.attachmentBar.style.display = "none";
+  dom.fileInput.value = "";
+}
+
+dom.attachBtn.addEventListener("click", () => dom.fileInput.click());
+dom.fileInput.addEventListener("change", (e) => handleFileObject(e.target.files[0]));
+dom.removeAttachmentBtn.addEventListener("click", clearAttachment);
+
+["dragenter", "dragover"].forEach((evt) => {
+  dom.chatDropZone.addEventListener(evt, (e) => {
+    e.preventDefault();
+    dom.dropOverlay.classList.add("active");
+  });
+});
+
+["dragleave", "drop"].forEach((evt) => {
+  dom.chatDropZone.addEventListener(evt, (e) => {
+    e.preventDefault();
+    dom.dropOverlay.classList.remove("active");
+  });
+});
+
+dom.chatDropZone.addEventListener("drop", (e) => {
+  const file = e.dataTransfer?.files?.[0];
+  if (file) handleFileObject(file);
+});
+
+// =========================================================================
+// Voice Input & Speech Output
+// =========================================================================
+function setupVoiceInput() {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    dom.micBtn.style.display = "none";
+    return;
+  }
+
+  const rec = new SpeechRec();
+  rec.lang = "en-US";
+  rec.interimResults = true;
+
+  rec.onresult = (event) => {
+    let transcript = "";
+    for (let i = 0; i < event.results.length; i++) {
+      transcript += event.results[i][0].transcript;
+    }
+    dom.chatInput.value = transcript;
+  };
+
+  rec.onend = () => {
+    appState.isListening = false;
+    dom.micBtn.classList.remove("listening");
+  };
+
+  rec.onerror = () => {
+    appState.isListening = false;
+    dom.micBtn.classList.remove("listening");
+    showToast("Microphone permission denied or unavailable.");
+  };
+
+  appState.speechRec = rec;
+}
+
+dom.micBtn.addEventListener("click", () => {
+  if (!appState.speechRec) return;
+  if (appState.isListening) {
+    appState.speechRec.stop();
+    appState.isListening = false;
+    dom.micBtn.classList.remove("listening");
+  } else {
+    appState.isListening = true;
+    dom.micBtn.classList.add("listening");
+    appState.speechRec.start();
+  }
+});
+
+// =========================================================================
+// Event Delegation in Chat Area & Sidebar
+// =========================================================================
+dom.chatMessages.addEventListener("click", async (e) => {
+  const copyBtn = e.target.closest("[data-copy-id]");
+  if (copyBtn) {
+    const entry = appState.codeRegistry[copyBtn.dataset.copyId];
+    if (entry) {
+      await navigator.clipboard.writeText(entry.code);
+      copyBtn.textContent = "Copied!";
+      setTimeout(() => { copyBtn.textContent = "Copy"; }, 1400);
+    }
+    return;
+  }
+
+  const previewBtn = e.target.closest("[data-preview-id]");
+  if (previewBtn) {
+    const entry = appState.codeRegistry[previewBtn.dataset.previewId];
+    if (entry) openCanvas(entry.code, "Live Preview");
+    return;
+  }
+
+  const copyMsgBtn = e.target.closest("[data-copy-msg]");
+  if (copyMsgBtn) {
+    const msg = getActiveThread().messages[Number(copyMsgBtn.dataset.copyMsg)];
+    if (msg) {
+      await navigator.clipboard.writeText(msg.text);
+      showToast("Reply copied to clipboard.");
+    }
+    return;
+  }
+
+  const speakBtn = e.target.closest("[data-speak-idx]");
+  if (speakBtn && "speechSynthesis" in window) {
+    const msg = getActiveThread().messages[Number(speakBtn.dataset.speakIdx)];
+    if (!msg) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(msg.text.replace(/```[\s\S]*?```/g, "code snippet").replace(/[*`#]/g, ""));
+    window.speechSynthesis.speak(utter);
+    showToast("Reading message aloud...");
+    return;
+  }
+
+  const regenBtn = e.target.closest("[data-regen-idx]");
+  if (regenBtn && !appState.isGenerating) {
+    const idx = Number(regenBtn.dataset.regenIdx);
+    const thread = getActiveThread();
+    const prevUser = thread.messages[idx - 1];
+    if (prevUser && prevUser.role === "user") {
+      thread.messages.splice(idx - 1);
+      renderChatView();
+      handleUserMessage(prevUser.text);
+    }
+    return;
+  }
+
+  const capBtn = e.target.closest(".cap-card");
+  if (capBtn) {
+    if (capBtn.dataset.quickAction === "attach") {
+      dom.fileInput.click();
+      return;
+    }
+    if (capBtn.dataset.quickMode) setMode(capBtn.dataset.quickMode);
+    if (capBtn.dataset.quickPrompt) handleUserMessage(capBtn.dataset.quickPrompt);
+  }
+});
+
+dom.suggestionsBar.addEventListener("click", (e) => {
   const chip = e.target.closest(".suggest-chip");
-  if (chip) sendMessage(chip.dataset.prompt);
+  if (chip) handleUserMessage(chip.dataset.prompt);
 });
 
-els.newChatBtn.addEventListener("click", () => {
-  loadPublicInfo(true);
-  showToast("Started a fresh chat.");
+dom.chatForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (appState.isGenerating) {
+    appState.abortStream = true;
+    return;
+  }
+  handleUserMessage(dom.chatInput.value);
 });
 
-// ==========================================================================
-// Owner Authentication & Settings Panel
-// ==========================================================================
+dom.chatInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    if (!appState.isGenerating) handleUserMessage(dom.chatInput.value);
+  }
+});
+
+dom.chatInput.addEventListener("input", () => {
+  dom.chatInput.style.height = "auto";
+  dom.chatInput.style.height = Math.min(dom.chatInput.scrollHeight, 140) + "px";
+});
+
+// Sidebar & Topbar controls
+function closeMobileSidebar() {
+  dom.sidebar.classList.remove("mobile-open");
+  dom.sidebarScrim.classList.remove("open");
+}
+
+dom.toggleSidebarBtn.addEventListener("click", () => {
+  if (window.innerWidth <= 820) {
+    dom.sidebar.classList.toggle("mobile-open");
+    dom.sidebarScrim.classList.toggle("open");
+  } else {
+    dom.sidebar.classList.toggle("collapsed");
+  }
+});
+
+dom.closeSidebarBtn.addEventListener("click", closeMobileSidebar);
+dom.sidebarScrim.addEventListener("click", closeMobileSidebar);
+dom.newChatBtn.addEventListener("click", () => createNewThread(true));
+dom.threadSearchInput.addEventListener("input", renderThreadList);
+
+dom.threadList.addEventListener("click", (e) => {
+  const delBtn = e.target.closest("[data-del-thread]");
+  if (delBtn) {
+    e.stopPropagation();
+    deleteThread(delBtn.dataset.delThread);
+    return;
+  }
+  const item = e.target.closest("[data-thread-id]");
+  if (item) {
+    appState.activeThreadId = item.dataset.threadId;
+    renderThreadList();
+    renderChatView();
+    closeMobileSidebar();
+  }
+});
+
+dom.exportChatBtn.addEventListener("click", () => {
+  const thread = getActiveThread();
+  if (!thread.messages.length) {
+    showToast("Nothing to export in this conversation yet.");
+    return;
+  }
+  const md = `# ${thread.title}\n\n` + thread.messages
+    .map((m) => `### ${m.role === "user" ? "User" : appState.cfg.botName} (${m.meta || ""})\n\n${m.text}\n`)
+    .join("\n---\n\n");
+  const blob = new Blob([md], { type: "text/markdown" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "auramind-chat.md";
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast("Exported conversation as Markdown!");
+});
+
+dom.themeToggleBtn.addEventListener("click", () => {
+  const cur = document.documentElement.getAttribute("data-theme") || "dark";
+  applyTheme(cur === "dark" ? "light" : "dark");
+});
+
+dom.modePills.forEach((pill) => {
+  pill.addEventListener("click", () => setMode(pill.dataset.mode));
+});
+
+// =========================================================================
+// Studio Modal (Customization, KB, AI Keys, Export/Import)
+// =========================================================================
 function openModal(modal) {
   modal.classList.add("open");
   modal.setAttribute("aria-hidden", "false");
@@ -534,312 +922,334 @@ function closeModal(modal) {
   modal.setAttribute("aria-hidden", "true");
 }
 
-els.ownerSettingsBtn.addEventListener("click", async () => {
-  if (state.adminToken) {
-    const ok = await loadAdminSettings();
-    if (ok) {
-      openModal(els.settingsModal);
-      return;
-    }
-  }
-  els.loginError.textContent = "";
-  els.ownerPinInput.value = "";
-  openModal(els.loginModal);
-  setTimeout(() => els.ownerPinInput.focus(), 100);
-});
+function populateStudioFields() {
+  const cfg = appState.cfg;
+  dom.setBotName.value = cfg.botName || "";
+  dom.setOwnerName.value = cfg.ownerName || "";
+  dom.setTagline.value = cfg.tagline || "";
+  dom.setGreeting.value = cfg.greeting || "";
+  dom.setPrompts.value = (cfg.suggestedPrompts || []).join("\n");
 
-els.closeLoginBtn.addEventListener("click", () => closeModal(els.loginModal));
-els.closeSettingsBtn.addEventListener("click", () => closeModal(els.settingsModal));
+  dom.setSystemPrompt.value = cfg.systemPrompt || "";
+  dom.setProvider.value = cfg.aiProvider || "gemini";
+  dom.setModelName.value = cfg.modelName || "gemini-2.5-flash";
+  dom.setApiKey.value = "";
+  dom.apiKeyStatusBadge.textContent = (cfg.apiKey || "").trim() ? "(Configured)" : "(Optional — built-in engine active)";
+  dom.setAllowWeb.checked = cfg.allowWebLookup !== false;
+  dom.setAllowWeather.checked = cfg.allowWeatherLookup !== false;
+  dom.pinChangeWrap.style.display = appState.backendMode ? "block" : "none";
+  dom.logoutBtn.style.display = appState.backendMode ? "inline-flex" : "none";
 
-els.loginForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  els.loginError.textContent = "";
-  const pin = els.ownerPinInput.value.trim();
+  renderStudioKB();
+  renderStudioLogs();
+}
 
-  if (state.staticMode) {
-    const cfg = getStaticConfig();
-    if (pin !== (cfg.pinPlainFallback || "1234")) {
-      els.loginError.textContent = "Incorrect Owner PIN.";
-      return;
-    }
-    state.adminToken = "static_admin_ok";
-    sessionStorage.setItem(SESSION_TOKEN_KEY, state.adminToken);
-    closeModal(els.loginModal);
-    await loadAdminSettings();
-    openModal(els.settingsModal);
-    showToast("Owner settings unlocked.");
+function renderStudioKB() {
+  const items = appState.cfg.kb || [];
+  if (!items.length) {
+    dom.adminKbList.innerHTML = `<div class="note-muted">No knowledge entries yet.</div>`;
     return;
   }
+  dom.adminKbList.innerHTML = items
+    .map(
+      (k) => `
+      <div class="list-row">
+        <div>
+          <strong>${escapeHtml(k.question)}</strong>
+          <div class="note-muted">Keywords: ${escapeHtml(k.keywords)}</div>
+          <div style="margin-top:4px;">${escapeHtml(k.answer)}</div>
+        </div>
+        <button type="button" class="btn-outline danger" data-del-kb="${escapeHtml(k.id)}">Delete</button>
+      </div>`
+    )
+    .join("");
+}
 
-  try {
-    const res = await fetch("/api/admin/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ pin })
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      els.loginError.textContent = data.error || "Invalid PIN.";
-      return;
-    }
-
-    state.adminToken = data.token;
-    sessionStorage.setItem(SESSION_TOKEN_KEY, data.token);
-    closeModal(els.loginModal);
-    await loadAdminSettings();
-    openModal(els.settingsModal);
-    showToast("Owner settings unlocked.");
-  } catch (err) {
-    els.loginError.textContent = "Server error during login.";
+function renderStudioLogs() {
+  const logs = appState.cfg.logs || [];
+  if (!logs.length) {
+    dom.adminLogsList.innerHTML = `<div class="note-muted">No visitor questions recorded yet.</div>`;
+    return;
   }
-});
+  dom.adminLogsList.innerHTML = logs
+    .map(
+      (l) => `
+      <div class="list-row">
+        <div>
+          <strong>${escapeHtml(l.query)}</strong>
+          <div class="note-muted">Source: ${escapeHtml(l.source)}</div>
+        </div>
+        <span class="note-muted">${escapeHtml(l.time || "")}</span>
+      </div>`
+    )
+    .join("");
+}
 
-els.logoutBtn.addEventListener("click", async () => {
-  if (!state.staticMode) {
-    try {
-      await fetch("/api/admin/logout", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${state.adminToken}` }
-      });
-    } catch (_) {}
-  }
-  state.adminToken = "";
-  sessionStorage.removeItem(SESSION_TOKEN_KEY);
-  closeModal(els.settingsModal);
-  showToast("Owner settings locked.");
-});
-
-els.adminTabs.forEach((tab) => {
-  tab.addEventListener("click", () => {
-    const target = tab.dataset.tab;
-    els.adminTabs.forEach((t) => t.classList.remove("active"));
-    els.adminPanes.forEach((p) => p.classList.remove("active"));
-    tab.classList.add("active");
-    document.getElementById(`pane-${target}`).classList.add("active");
-  });
-});
-
-async function loadAdminSettings() {
-  if (state.staticMode) {
-    const data = getStaticConfig();
-    populateAdminFields(data);
-    return true;
-  }
-
+async function fetchServerSettings() {
+  if (!appState.backendMode || !appState.serverToken) return false;
   try {
     const res = await fetch("/api/admin/settings", {
-      headers: { Authorization: `Bearer ${state.adminToken}` }
+      headers: { Authorization: `Bearer ${appState.serverToken}` }
     });
-    if (res.status === 401) {
-      state.adminToken = "";
-      sessionStorage.removeItem(SESSION_TOKEN_KEY);
+    if (!res.ok) {
+      appState.serverToken = "";
+      sessionStorage.removeItem(SERVER_TOKEN_KEY);
       return false;
     }
     const data = await res.json();
-    populateAdminFields(data);
+    appState.cfg = { ...appState.cfg, ...data, apiKey: "" };
     return true;
-  } catch (err) {
-    showToast("Could not load admin settings.");
+  } catch (_) {
     return false;
   }
 }
 
-function populateAdminFields(data) {
-  els.setBotName.value = data.botName || "";
-  els.setOwnerName.value = data.ownerName || "";
-  els.setTagline.value = data.tagline || "";
-  els.setGreeting.value = data.greeting || "";
-  els.setPrompts.value = (data.suggestedPrompts || []).join("\n");
-
-  els.setSystemPrompt.value = data.systemPrompt || "";
-  els.setProvider.value = data.aiProvider || "gemini";
-  els.setModelName.value = data.modelName || "gemini-2.5-flash";
-  els.setApiKey.value = "";
-  const hasKey = Boolean(data.hasApiKey || (data.apiKey || "").trim());
-  els.apiKeyStatusBadge.textContent = hasKey ? `(Active: ${data.maskedApiKey || "Configured"})` : "(Not configured — using built-in engine)";
-  els.setAllowWeb.checked = Boolean(data.allowWebLookup);
-  els.setNewPin.value = "";
-
-  renderAdminKb(data.kb || []);
-  renderAdminLogs(data.logs || []);
-}
-
-function renderAdminKb(items) {
-  if (!items.length) {
-    els.adminKbList.innerHTML = `<p class="muted-note">No custom Q&amp;A added yet.</p>`;
-    return;
+async function openStudio() {
+  if (appState.backendMode) {
+    if (!appState.serverToken || !(await fetchServerSettings())) {
+      dom.loginError.textContent = "";
+      dom.ownerPinInput.value = "";
+      openModal(dom.loginModal);
+      return;
+    }
   }
-  els.adminKbList.innerHTML = items
-    .map(
-      (item) => `
-      <div class="kb-item">
-        <div>
-          <strong>${escapeHtml(item.question)}</strong>
-          <div class="muted-note">Keywords: ${escapeHtml(item.keywords)}</div>
-          <p>${escapeHtml(item.answer)}</p>
-        </div>
-        <button type="button" class="btn-del-sm" data-del-kb="${escapeHtml(item.id)}">Delete</button>
-      </div>
-    `
-    )
-    .join("");
+  populateStudioFields();
+  openModal(dom.settingsModal);
 }
 
-function renderAdminLogs(logs) {
-  if (!logs.length) {
-    els.adminLogsList.innerHTML = `<p class="muted-note">No visitor questions logged yet.</p>`;
-    return;
-  }
-  els.adminLogsList.innerHTML = logs
-    .map(
-      (l) => `
-      <div class="log-item">
-        <div>
-          <strong>${escapeHtml(l.query)}</strong>
-          <div class="muted-note">Answered via: ${escapeHtml(l.source)}</div>
-        </div>
-        <span class="muted-note">${escapeHtml(l.timestamp)}</span>
-      </div>
-    `
-    )
-    .join("");
-}
+dom.openStudioBtn.addEventListener("click", openStudio);
+dom.headerStudioBtn.addEventListener("click", openStudio);
+dom.closeLoginBtn.addEventListener("click", () => closeModal(dom.loginModal));
+dom.closeSettingsBtn.addEventListener("click", () => closeModal(dom.settingsModal));
 
-els.panePersona.addEventListener("submit", async (e) => {
+dom.loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const payload = {
-    botName: els.setBotName.value.trim(),
-    ownerName: els.setOwnerName.value.trim(),
-    tagline: els.setTagline.value.trim(),
-    greeting: els.setGreeting.value.trim(),
-    suggestedPrompts: els.setPrompts.value.split("\n").map((s) => s.trim()).filter(Boolean)
-  };
-  await saveAdminPayload(payload, "Persona settings saved!");
-  loadPublicInfo(false);
-});
-
-els.paneEngine.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const payload = {
-    systemPrompt: els.setSystemPrompt.value.trim(),
-    aiProvider: els.setProvider.value,
-    modelName: els.setModelName.value.trim(),
-    allowWebLookup: els.setAllowWeb.checked
-  };
-  if (els.setApiKey.value.trim()) payload.apiKey = els.setApiKey.value.trim();
-  if (els.setNewPin.value.trim()) payload.newPin = els.setNewPin.value.trim();
-
-  const ok = await saveAdminPayload(payload, "Engine & security settings saved!");
-  if (ok) {
-    loadAdminSettings();
-    loadPublicInfo(false);
-  }
-});
-
-els.clearApiKeyBtn.addEventListener("click", async () => {
-  const ok = await saveAdminPayload({ apiKey: "__CLEAR__" }, "API Key removed.");
-  if (ok) {
-    loadAdminSettings();
-    loadPublicInfo(false);
-  }
-});
-
-async function saveAdminPayload(payload, successMsg) {
-  if (state.staticMode) {
-    const cfg = getStaticConfig();
-    Object.keys(payload).forEach((k) => {
-      if (k === "newPin") cfg.pinPlainFallback = payload[k];
-      else if (k === "apiKey" && payload[k] === "__CLEAR__") cfg.apiKey = "";
-      else cfg[k] = payload[k];
+  try {
+    const res = await fetch("/api/admin/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin: dom.ownerPinInput.value.trim() })
     });
-    saveStaticConfig(cfg);
-    showToast(successMsg);
-    return true;
+    const d = await res.json();
+    if (!res.ok) {
+      dom.loginError.textContent = d.error || "Incorrect PIN.";
+      return;
+    }
+    appState.serverToken = d.token;
+    sessionStorage.setItem(SERVER_TOKEN_KEY, d.token);
+    await fetchServerSettings();
+    closeModal(dom.loginModal);
+    populateStudioFields();
+    openModal(dom.settingsModal);
+  } catch (_) {
+    dom.loginError.textContent = "Server error.";
   }
+});
 
+dom.logoutBtn.addEventListener("click", () => {
+  appState.serverToken = "";
+  sessionStorage.removeItem(SERVER_TOKEN_KEY);
+  closeModal(dom.settingsModal);
+  showToast("Studio locked.");
+});
+
+dom.tabBtns.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    dom.tabBtns.forEach((b) => b.classList.remove("active"));
+    dom.tabPanes.forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(`pane-${btn.dataset.tab}`).classList.add("active");
+  });
+});
+
+dom.setProvider.addEventListener("change", () => {
+  const defaults = {
+    gemini: "gemini-2.5-flash",
+    groq: "llama-3.3-70b-versatile",
+    openai: "gpt-4o-mini",
+    openrouter: "meta-llama/llama-3.3-70b-instruct:free"
+  };
+  dom.setModelName.value = defaults[dom.setProvider.value] || "";
+});
+
+async function syncServerSettings(payload) {
+  if (!appState.backendMode || !appState.serverToken) return true;
   try {
     const res = await fetch("/api/admin/settings", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${state.adminToken}`
+        Authorization: `Bearer ${appState.serverToken}`
       },
       body: JSON.stringify(payload)
     });
-    const data = await res.json();
-    if (!res.ok) {
-      showToast(data.error || "Failed to save settings.");
-      return false;
-    }
-    showToast(successMsg);
-    return true;
-  } catch (err) {
-    showToast("Network error saving settings.");
+    return res.ok;
+  } catch (_) {
     return false;
   }
 }
 
-els.addKbForm.addEventListener("submit", async (e) => {
+dom.panePersona.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const itemPayload = {
-    question: els.kbQuestion.value.trim(),
-    keywords: els.kbKeywords.value.trim(),
-    answer: els.kbAnswer.value.trim()
-  };
-
-  if (state.staticMode) {
-    const cfg = getStaticConfig();
-    cfg.kb.unshift({ id: "kb_" + Date.now(), ...itemPayload });
-    saveStaticConfig(cfg);
-    els.addKbForm.reset();
-    showToast("Knowledge Base updated!");
-    loadAdminSettings();
-    return;
-  }
-
-  const res = await fetch("/api/admin/kb", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${state.adminToken}`
-    },
-    body: JSON.stringify(itemPayload)
+  appState.cfg.botName = dom.setBotName.value.trim() || "AuraMind";
+  appState.cfg.ownerName = dom.setOwnerName.value.trim() || "Naresh Behra";
+  appState.cfg.tagline = dom.setTagline.value.trim();
+  appState.cfg.greeting = dom.setGreeting.value.trim();
+  appState.cfg.suggestedPrompts = dom.setPrompts.value.split("\n").map((s) => s.trim()).filter(Boolean);
+  window.AuraEngine.saveConfig(appState.cfg);
+  await syncServerSettings({
+    botName: appState.cfg.botName,
+    ownerName: appState.cfg.ownerName,
+    tagline: appState.cfg.tagline,
+    greeting: appState.cfg.greeting,
+    suggestedPrompts: appState.cfg.suggestedPrompts
   });
-  const data = await res.json();
-  if (!res.ok) {
-    showToast(data.error || "Failed to add Q&A.");
-    return;
-  }
-  els.addKbForm.reset();
-  showToast("Knowledge Base updated!");
-  loadAdminSettings();
+  applyBrandingToUI();
+  renderSuggestions();
+  showToast("Persona updated!");
 });
 
-els.adminKbList.addEventListener("click", async (e) => {
+dom.addKbForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const entry = {
+    id: "kb_" + Date.now(),
+    question: dom.kbQuestion.value.trim(),
+    keywords: dom.kbKeywords.value.trim(),
+    answer: dom.kbAnswer.value.trim()
+  };
+  appState.cfg.kb.unshift(entry);
+  window.AuraEngine.saveConfig(appState.cfg);
+  if (appState.backendMode && appState.serverToken) {
+    await fetch("/api/admin/kb", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${appState.serverToken}`
+      },
+      body: JSON.stringify(entry)
+    }).catch(() => {});
+  }
+  dom.addKbForm.reset();
+  renderStudioKB();
+  showToast("Added to Knowledge Base!");
+});
+
+dom.adminKbList.addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-del-kb]");
   if (!btn) return;
   const id = btn.dataset.delKb;
+  appState.cfg.kb = appState.cfg.kb.filter((x) => x.id !== id);
+  window.AuraEngine.saveConfig(appState.cfg);
+  if (appState.backendMode && appState.serverToken) {
+    await fetch(`/api/admin/kb/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${appState.serverToken}` }
+    }).catch(() => {});
+  }
+  renderStudioKB();
+  showToast("Entry removed.");
+});
 
-  if (state.staticMode) {
-    const cfg = getStaticConfig();
-    cfg.kb = cfg.kb.filter((x) => x.id !== id);
-    saveStaticConfig(cfg);
-    showToast("Entry deleted.");
-    loadAdminSettings();
+dom.paneEngine.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  appState.cfg.systemPrompt = dom.setSystemPrompt.value.trim();
+  appState.cfg.aiProvider = dom.setProvider.value;
+  appState.cfg.modelName = dom.setModelName.value.trim();
+  appState.cfg.allowWebLookup = dom.setAllowWeb.checked;
+  appState.cfg.allowWeatherLookup = dom.setAllowWeather.checked;
+  if (dom.setApiKey.value.trim()) appState.cfg.apiKey = dom.setApiKey.value.trim();
+  window.AuraEngine.saveConfig(appState.cfg);
+
+  const serverPayload = {
+    systemPrompt: appState.cfg.systemPrompt,
+    aiProvider: appState.cfg.aiProvider,
+    modelName: appState.cfg.modelName,
+    allowWebLookup: appState.cfg.allowWebLookup,
+    allowWeatherLookup: appState.cfg.allowWeatherLookup
+  };
+  if (dom.setApiKey.value.trim()) serverPayload.apiKey = dom.setApiKey.value.trim();
+  if (dom.setNewPin.value.trim()) serverPayload.newPin = dom.setNewPin.value.trim();
+  await syncServerSettings(serverPayload);
+
+  dom.setNewPin.value = "";
+  applyBrandingToUI();
+  populateStudioFields();
+  showToast("Engine settings saved!");
+});
+
+dom.testApiBtn.addEventListener("click", async () => {
+  const testKey = dom.setApiKey.value.trim() || appState.cfg.apiKey;
+  if (!testKey) {
+    showToast("Paste an API key first to test.");
     return;
   }
-
-  const res = await fetch(`/api/admin/kb/${encodeURIComponent(id)}`, {
-    method: "DELETE",
-    headers: { Authorization: `Bearer ${state.adminToken}` }
-  });
-  if (res.ok) {
-    showToast("Entry deleted.");
-    loadAdminSettings();
+  const testCfg = {
+    ...appState.cfg,
+    aiProvider: dom.setProvider.value,
+    modelName: dom.setModelName.value.trim(),
+    apiKey: testKey
+  };
+  dom.testApiBtn.textContent = "Testing...";
+  try {
+    const res = await window.AuraEngine.callLiveLLM("Reply with exactly: OK", [], testCfg, "twin", null);
+    showToast(res ? `Connected! Reply: ${res.text.slice(0, 30)}` : "No response received.");
+  } catch (err) {
+    showToast(`Test failed: ${err.message}`);
+  } finally {
+    dom.testApiBtn.textContent = "Test";
   }
 });
 
-[els.loginModal, els.settingsModal].forEach((m) => {
+dom.clearApiKeyBtn.addEventListener("click", async () => {
+  appState.cfg.apiKey = "";
+  window.AuraEngine.saveConfig(appState.cfg);
+  await syncServerSettings({ apiKey: "__CLEAR__" });
+  applyBrandingToUI();
+  populateStudioFields();
+  showToast("API Key cleared.");
+});
+
+dom.exportConfigBtn.addEventListener("click", () => {
+  const safeCopy = { ...appState.cfg, apiKey: "" };
+  const blob = new Blob([JSON.stringify(safeCopy, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "auramind-config.json";
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+dom.importConfigInput.addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const imported = JSON.parse(String(r.result));
+      appState.cfg = { ...appState.cfg, ...imported };
+      window.AuraEngine.saveConfig(appState.cfg);
+      applyBrandingToUI();
+      populateStudioFields();
+      renderSuggestions();
+      showToast("Config imported!");
+    } catch (_) {
+      showToast("Invalid JSON file.");
+    }
+  };
+  r.readAsText(file);
+});
+
+dom.resetDefaultsBtn.addEventListener("click", () => {
+  appState.cfg = JSON.parse(JSON.stringify(window.AuraEngine.DEFAULT_CONFIG));
+  window.AuraEngine.saveConfig(appState.cfg);
+  applyBrandingToUI();
+  populateStudioFields();
+  renderSuggestions();
+  showToast("Reset to defaults.");
+});
+
+[dom.loginModal, dom.settingsModal].forEach((m) => {
   m.addEventListener("click", (e) => {
     if (e.target === m) closeModal(m);
   });
@@ -847,9 +1257,36 @@ els.adminKbList.addEventListener("click", async (e) => {
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
-    closeModal(els.loginModal);
-    closeModal(els.settingsModal);
+    closeModal(dom.loginModal);
+    closeModal(dom.settingsModal);
   }
 });
 
-loadPublicInfo(true);
+// =========================================================================
+// Boot
+// =========================================================================
+async function init() {
+  applyTheme(localStorage.getItem(THEME_KEY) || "dark");
+  setupVoiceInput();
+  loadThreads();
+
+  // Detect optional Python backend cleanly
+  try {
+    const res = await fetch("/api/public/info");
+    if (res.ok && (res.headers.get("content-type") || "").includes("application/json")) {
+      const serverInfo = await res.json();
+      appState.backendMode = true;
+      appState.serverLiveAi = Boolean(serverInfo.liveAiEnabled);
+      appState.cfg = { ...appState.cfg, ...serverInfo };
+    }
+  } catch (_) {
+    appState.backendMode = false;
+  }
+
+  applyBrandingToUI();
+  setMode("twin");
+  renderThreadList();
+  renderChatView();
+}
+
+init();

@@ -1,187 +1,307 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI Assistant — Personal Chatbot</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AuraMind — Personal AI Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Creative Animated Aurora Background -->
-  <div class="aurora-bg" aria-hidden="true">
-    <div class="aurora-orb orb-one"></div>
-    <div class="aurora-orb orb-two"></div>
-    <div class="aurora-orb orb-three"></div>
-    <div class="aurora-grid"></div>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-glow glow-a"></div>
+    <div class="ambient-glow glow-b"></div>
+    <div class="dot-pattern"></div>
   </div>
 
-  <div class="app-shell">
-    <!-- Top Bar -->
-    <header class="topbar">
-      <div class="bot-identity">
-        <div class="bot-avatar" id="headerAvatar">AI</div>
-        <div>
-          <div class="bot-title-row">
-            <h1 id="botNameDisplay">AI Assistant</h1>
-            <span class="live-badge" id="modeBadge">Online</span>
+  <!-- Mobile Sidebar Backdrop -->
+  <div class="sidebar-scrim" id="sidebarScrim"></div>
+
+  <div class="workspace">
+    <!-- Left Sidebar: Multi-Thread History -->
+    <aside class="sidebar" id="sidebar" aria-label="Chat History">
+      <div class="sidebar-top">
+        <div class="brand-lockup">
+          <div class="brand-mark" id="sidebarLogo">NB</div>
+          <div>
+            <div class="brand-name" id="sidebarBrandName">AuraMind</div>
+            <div class="brand-sub">Personal AI Studio</div>
           </div>
-          <p class="bot-tagline" id="botTaglineDisplay">Ask anything — clear, thoughtful, accurate answers</p>
         </div>
-      </div>
-
-      <div class="topbar-actions">
-        <button type="button" class="btn-ghost" id="newChatBtn" title="Clear current conversation">New Chat</button>
-        <button type="button" class="btn-lock" id="ownerSettingsBtn" title="Owner-only settings">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-          </svg>
-          <span>Owner Settings</span>
+        <button type="button" class="icon-btn mobile-only" id="closeSidebarBtn" aria-label="Close sidebar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
         </button>
       </div>
-    </header>
 
-    <!-- Main Public Chat Area -->
-    <main class="chat-stage">
-      <div class="chat-messages" id="chatMessages" aria-live="polite">
-        <!-- Populated dynamically -->
+      <button type="button" class="btn-new-thread" id="newChatBtn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        <span>New Conversation</span>
+      </button>
+
+      <div class="thread-search-wrap">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" id="threadSearchInput" placeholder="Filter conversations..." autocomplete="off" />
       </div>
 
-      <!-- Typing Indicator -->
-      <div class="typing-row" id="typingRow" style="display: none;">
-        <div class="msg-avatar small" id="typingAvatar">NB</div>
-        <div class="typing-dots">
-          <span></span><span></span><span></span>
-        </div>
-      </div>
+      <div class="thread-list-label">Conversations</div>
+      <div class="thread-list" id="threadList"></div>
 
-      <!-- Suggested Prompts -->
-      <div class="suggestions-bar" id="suggestionsBar"></div>
-
-      <!-- Chat Input Form -->
-      <form class="composer" id="chatForm">
-        <input
-          type="text"
-          id="chatInput"
-          placeholder="Ask anything... (about Naresh, coding, math, or general questions)"
-          autocomplete="off"
-          required
-        />
-        <button type="submit" class="btn-send" id="sendBtn" aria-label="Send message">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="22" y1="2" x2="11" y2="13"></line>
-            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-          </svg>
+      <div class="sidebar-bottom">
+        <button type="button" class="sidebar-action" id="exportChatBtn" title="Download current chat as Markdown">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          <span>Export Markdown</span>
         </button>
-      </form>
-    </main>
+        <button type="button" class="sidebar-action" id="openStudioBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          <span>Studio &amp; Keys</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Chat Panel -->
+    <section class="main-panel">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="icon-btn" id="toggleSidebarBtn" aria-label="Toggle conversations">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+          </button>
+          <div class="identity-text">
+            <div class="title-row">
+              <h1 id="botNameDisplay">AuraMind</h1>
+              <span class="status-pill" id="engineStatusBadge">Smart Engine</span>
+            </div>
+            <p class="tagline" id="botTaglineDisplay">Personal AI Twin, Live Tools &amp; Interactive Canvas</p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button type="button" class="icon-btn" id="themeToggleBtn" title="Switch light / dark theme" aria-label="Switch theme">
+            <svg id="themeIconSun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+            <svg id="themeIconMoon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+          </button>
+
+          <button type="button" class="btn-canvas-toggle" id="toggleCanvasBtn" style="display:none;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="14" y1="3" x2="14" y2="21"></line></svg>
+            <span>Canvas</span>
+          </button>
+
+          <button type="button" class="btn-studio-pill" id="headerStudioBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+            <span class="hide-xs">Studio</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Cognitive Modes Switcher -->
+      <div class="modes-strip" role="tablist" aria-label="Assistant Modes">
+        <button type="button" class="mode-pill active" data-mode="twin" role="tab" aria-selected="true">
+          <span class="mode-dot"></span>
+          <span>Personal Twin</span>
+        </button>
+        <button type="button" class="mode-pill" data-mode="coder" role="tab" aria-selected="false">
+          <span class="mode-dot"></span>
+          <span>Code Studio</span>
+        </button>
+        <button type="button" class="mode-pill" data-mode="math" role="tab" aria-selected="false">
+          <span class="mode-dot"></span>
+          <span>Math &amp; Units</span>
+        </button>
+        <button type="button" class="mode-pill" data-mode="explorer" role="tab" aria-selected="false">
+          <span class="mode-dot"></span>
+          <span>Live Explorer</span>
+        </button>
+      </div>
+
+      <!-- Stage + Split Artifact Canvas -->
+      <div class="stage-split" id="stageSplit">
+        <div class="chat-column" id="chatDropZone">
+          <div class="drop-overlay" id="dropOverlay">
+            <div class="drop-card">
+              <div class="drop-icon">📎</div>
+              <strong>Drop a file to chat with it</strong>
+              <span>Supports .txt, .md, .json, .csv, .py, .js, .html, .css</span>
+            </div>
+          </div>
+
+          <div class="chat-scroll" id="chatMessages" aria-live="polite"></div>
+
+          <div class="typing-indicator" id="typingRow" style="display:none;">
+            <div class="avatar-badge bot small" id="typingAvatar">NB</div>
+            <div class="pulse-wave"><span></span><span></span><span></span></div>
+            <span class="typing-label" id="typingLabel">Thinking...</span>
+          </div>
+
+          <div class="suggestions-rail" id="suggestionsBar"></div>
+
+          <div class="composer-wrap">
+            <div class="attachment-bar" id="attachmentBar" style="display:none;">
+              <div class="attachment-pill">
+                <span class="att-icon">📄</span>
+                <span class="att-name" id="attachmentName">notes.txt</span>
+                <span class="att-size" id="attachmentSize">2 KB</span>
+                <button type="button" class="att-remove" id="removeAttachmentBtn" aria-label="Remove attached file">&times;</button>
+              </div>
+            </div>
+
+            <form class="composer" id="chatForm">
+              <input type="file" id="fileInput" accept=".txt,.md,.json,.csv,.py,.js,.ts,.html,.css,.xml,.log" hidden />
+              <button type="button" class="composer-tool" id="attachBtn" title="Attach text or code file for Q&A" aria-label="Attach file">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+              </button>
+
+              <textarea
+                id="chatInput"
+                rows="1"
+                placeholder="Ask anything, drop a file, check live weather, or build UI..."
+                autocomplete="off"
+              ></textarea>
+
+              <button type="button" class="composer-tool" id="micBtn" title="Voice input" aria-label="Voice input">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
+              </button>
+
+              <button type="submit" class="btn-send" id="sendBtn" aria-label="Send message">
+                <svg id="sendIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                <svg id="stopIcon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Live Interactive Artifact Canvas -->
+        <aside class="canvas-pane" id="canvasPane" aria-label="Live Artifact Preview">
+          <div class="canvas-header">
+            <div class="canvas-title-wrap">
+              <span class="canvas-dot"></span>
+              <strong id="canvasTitle">Live Canvas</strong>
+            </div>
+            <div class="canvas-controls">
+              <div class="segmented-ctrl">
+                <button type="button" class="seg-btn active" data-canvas-view="preview">Preview</button>
+                <button type="button" class="seg-btn" data-canvas-view="code">Code</button>
+              </div>
+              <button type="button" class="icon-btn small" id="downloadArtifactBtn" title="Download HTML">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              </button>
+              <button type="button" class="icon-btn small" id="closeCanvasBtn" aria-label="Close canvas">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+              </button>
+            </div>
+          </div>
+          <div class="canvas-body">
+            <iframe id="canvasFrame" sandbox="allow-scripts" title="Interactive Preview"></iframe>
+            <pre class="canvas-code-view" id="canvasCodeView" style="display:none;"><code></code></pre>
+          </div>
+        </aside>
+      </div>
+    </section>
   </div>
 
-  <!-- Owner Login Modal -->
+  <!-- Owner Login Modal (used when backend server is active) -->
   <div class="modal-backdrop" id="loginModal" aria-hidden="true">
-    <div class="modal-box small-modal">
+    <div class="modal-card modal-sm">
       <div class="modal-head">
         <div>
-          <h3>Owner Authentication</h3>
-          <p class="modal-sub">Only the owner can modify chatbot settings &amp; knowledge base.</p>
+          <h3>Studio Authentication</h3>
+          <p class="modal-sub">Enter PIN to customize server settings &amp; knowledge base.</p>
         </div>
-        <button type="button" class="close-x" id="closeLoginBtn">&times;</button>
+        <button type="button" class="close-btn" id="closeLoginBtn">&times;</button>
       </div>
-      <form id="loginForm" class="stack-form">
-        <label for="ownerPinInput">Enter Owner PIN / Password</label>
-        <input type="password" id="ownerPinInput" placeholder="Enter your secret PIN" required autocomplete="current-password" />
-        <span class="error-text" id="loginError"></span>
-        <button type="submit" class="btn-primary full-width">Unlock Settings</button>
+      <form id="loginForm" class="stack">
+        <label for="ownerPinInput">Owner PIN</label>
+        <input type="password" id="ownerPinInput" placeholder="Enter PIN (default: 1234)" required autocomplete="current-password" />
+        <span class="error-msg" id="loginError"></span>
+        <button type="submit" class="btn-primary full">Unlock Studio</button>
       </form>
     </div>
   </div>
 
-  <!-- Owner-Only Settings Modal -->
+  <!-- Studio Customization & AI Engine Modal -->
   <div class="modal-backdrop" id="settingsModal" aria-hidden="true">
-    <div class="modal-box large-modal">
+    <div class="modal-card modal-lg">
       <div class="modal-head">
         <div>
-          <h3>Owner Control Panel</h3>
-          <p class="modal-sub">Changes apply immediately for all visitors.</p>
+          <h3>AuraMind Studio</h3>
+          <p class="modal-sub" id="studioScopeNote">Settings save locally in your browser (or on server when self-hosted).</p>
         </div>
-        <div class="head-right">
-          <button type="button" class="btn-ghost danger-text" id="logoutBtn">Lock / Logout</button>
-          <button type="button" class="close-x" id="closeSettingsBtn">&times;</button>
+        <div class="head-actions">
+          <button type="button" class="btn-outline danger" id="logoutBtn" style="display:none;">Lock</button>
+          <button type="button" class="close-btn" id="closeSettingsBtn">&times;</button>
         </div>
       </div>
 
-      <div class="admin-tabs">
-        <button type="button" class="admin-tab active" data-tab="persona">Persona &amp; UI</button>
-        <button type="button" class="admin-tab" data-tab="kb">Knowledge Base</button>
-        <button type="button" class="admin-tab" data-tab="engine">AI Engine &amp; PIN</button>
-        <button type="button" class="admin-tab" data-tab="logs">Visitor Logs</button>
+      <div class="tabs-bar">
+        <button type="button" class="tab-btn active" data-tab="persona">Persona</button>
+        <button type="button" class="tab-btn" data-tab="kb">Knowledge Base</button>
+        <button type="button" class="tab-btn" data-tab="engine">Live AI Engine</button>
+        <button type="button" class="tab-btn" data-tab="data">Backup &amp; Activity</button>
       </div>
 
       <!-- Tab 1: Persona -->
-      <form class="admin-pane active" id="pane-persona">
-        <div class="form-grid">
+      <form class="tab-pane active" id="pane-persona">
+        <div class="grid-2">
           <div>
-            <label for="setBotName">Chatbot Name</label>
+            <label for="setBotName">Assistant Name</label>
             <input type="text" id="setBotName" required />
           </div>
           <div>
-            <label for="setOwnerName">Your Name (Owner)</label>
+            <label for="setOwnerName">Owner / Creator Name</label>
             <input type="text" id="setOwnerName" required />
           </div>
         </div>
         <div>
-          <label for="setTagline">Subtitle / Tagline</label>
+          <label for="setTagline">Tagline</label>
           <input type="text" id="setTagline" />
         </div>
         <div>
-          <label for="setGreeting">Welcome Greeting Message</label>
+          <label for="setGreeting">Welcome Message</label>
           <textarea id="setGreeting" rows="2"></textarea>
         </div>
         <div>
-          <label for="setPrompts">Suggested Questions (one per line)</label>
+          <label for="setPrompts">Starter Suggestions (one per line)</label>
           <textarea id="setPrompts" rows="3"></textarea>
         </div>
-        <button type="submit" class="btn-primary">Save Persona Settings</button>
+        <button type="submit" class="btn-primary">Save Persona</button>
       </form>
 
       <!-- Tab 2: Knowledge Base -->
-      <div class="admin-pane" id="pane-kb">
-        <form id="addKbForm" class="kb-add-box">
-          <div class="form-grid">
+      <div class="tab-pane" id="pane-kb">
+        <form id="addKbForm" class="kb-creator">
+          <div class="grid-2">
             <div>
               <label for="kbQuestion">Topic / Question</label>
-              <input type="text" id="kbQuestion" placeholder="e.g. What services do you offer?" required />
+              <input type="text" id="kbQuestion" placeholder="e.g. What are your certifications?" required />
             </div>
             <div>
-              <label for="kbKeywords">Trigger Keywords (comma-separated)</label>
-              <input type="text" id="kbKeywords" placeholder="e.g. services, freelance, build, pricing" required />
+              <label for="kbKeywords">Keywords (comma separated)</label>
+              <input type="text" id="kbKeywords" placeholder="e.g. certs, awards, achievements" required />
             </div>
           </div>
           <div>
-            <label for="kbAnswer">Bot's Exact Answer</label>
-            <textarea id="kbAnswer" rows="2" placeholder="Write the exact answer your bot should give..." required></textarea>
+            <label for="kbAnswer">Response</label>
+            <textarea id="kbAnswer" rows="2" placeholder="Supports **Markdown**, links, and `code`..." required></textarea>
           </div>
-          <button type="submit" class="btn-primary">Add to Knowledge Base</button>
+          <button type="submit" class="btn-primary">Add Entry</button>
         </form>
-        <div class="kb-list" id="adminKbList"></div>
+        <div class="list-box" id="adminKbList"></div>
       </div>
 
-      <!-- Tab 3: AI Engine & Security -->
-      <form class="admin-pane" id="pane-engine">
+      <!-- Tab 3: Live AI Engine -->
+      <form class="tab-pane" id="pane-engine">
         <div>
-          <label for="setSystemPrompt">System Behavior Prompt (used when Live AI Key is active)</label>
-          <textarea id="setSystemPrompt" rows="3"></textarea>
+          <label for="setSystemPrompt">System Prompt</label>
+          <textarea id="setSystemPrompt" rows="2"></textarea>
         </div>
-        <div class="form-grid">
+        <div class="grid-2">
           <div>
-            <label for="setProvider">AI Provider (Optional Live LLM)</label>
+            <label for="setProvider">AI Provider</label>
             <select id="setProvider">
-              <option value="gemini">Google Gemini API</option>
-              <option value="groq">Groq API (Free Llama 3.3)</option>
-              <option value="openai">OpenAI API</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="groq">Groq (Llama 3.3 / Mixtral)</option>
+              <option value="openai">OpenAI (GPT-4o-mini)</option>
+              <option value="openrouter">OpenRouter</option>
             </select>
           </div>
           <div>
@@ -190,32 +310,49 @@
           </div>
         </div>
         <div>
-          <label for="setApiKey">API Key <span id="apiKeyStatusBadge" class="muted-note"></span></label>
-          <div class="inline-row">
-            <input type="password" id="setApiKey" placeholder="Paste new API key (leave blank to keep existing)" autocomplete="off" />
-            <button type="button" class="btn-ghost" id="clearApiKeyBtn">Remove Key</button>
+          <label for="setApiKey">API Key <span id="apiKeyStatusBadge" class="note-muted"></span></label>
+          <div class="row-gap">
+            <input type="password" id="setApiKey" placeholder="Paste API key (optional — built-in engine works without key)" autocomplete="off" />
+            <button type="button" class="btn-outline" id="testApiBtn">Test</button>
+            <button type="button" class="btn-outline" id="clearApiKeyBtn">Clear</button>
           </div>
         </div>
-        <label class="checkbox-row">
-          <input type="checkbox" id="setAllowWeb" />
-          <span>Enable automatic Wikipedia live lookup for general factual questions</span>
-        </label>
-        <div class="divider"></div>
-        <div>
-          <label for="setNewPin">Change Owner PIN / Password (min 4 chars)</label>
-          <input type="password" id="setNewPin" placeholder="Leave blank to keep current PIN" autocomplete="new-password" />
+        <div class="grid-2">
+          <label class="check-line">
+            <input type="checkbox" id="setAllowWeb" />
+            <span>Wikipedia &amp; Dictionary lookup</span>
+          </label>
+          <label class="check-line">
+            <input type="checkbox" id="setAllowWeather" />
+            <span>Live Weather tool (Open-Meteo)</span>
+          </label>
         </div>
-        <button type="submit" class="btn-primary">Save Engine &amp; Security</button>
+        <div id="pinChangeWrap">
+          <label for="setNewPin">Change Server PIN (min 4 chars)</label>
+          <input type="password" id="setNewPin" placeholder="Leave empty to keep current PIN" autocomplete="new-password" />
+        </div>
+        <button type="submit" class="btn-primary">Save Engine Settings</button>
       </form>
 
-      <!-- Tab 4: Visitor Logs -->
-      <div class="admin-pane" id="pane-logs">
-        <div class="logs-list" id="adminLogsList"></div>
+      <!-- Tab 4: Backup & Activity -->
+      <div class="tab-pane" id="pane-data">
+        <div class="row-gap wrap">
+          <button type="button" class="btn-outline" id="exportConfigBtn">Export Config JSON</button>
+          <label class="btn-outline file-label">
+            Import Config JSON
+            <input type="file" id="importConfigInput" accept=".json" hidden />
+          </label>
+          <button type="button" class="btn-outline danger" id="resetDefaultsBtn">Reset Defaults</button>
+        </div>
+        <div class="thread-list-label" style="margin-top:6px;">Recent Questions</div>
+        <div class="list-box" id="adminLogsList"></div>
       </div>
     </div>
   </div>
 
-  <div class="toast-container" id="toastContainer"></div>
+  <div class="toasts" id="toastContainer"></div>
+
+  <script src="engine.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
