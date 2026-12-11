@@ -1,6 +1,15 @@
-__pycache__/
-*.py[cod]
-.pytest_cache/
-data/
-.DS_Store
-Thumbs.db
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Dependencies & Build
+node_modules
+dist
+dist-ssr
+*.local
+*.tsbuildinfo
+
+# Environment
+.env
+.env.*

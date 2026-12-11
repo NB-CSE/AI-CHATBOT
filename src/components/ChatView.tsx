@@ -1,0 +1,693 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Calculator,
+  Check,
+  Code2,
+  Copy,
+  FileText,
+  FolderOpen,
+  Globe,
+  Mic,
+  MicOff,
+  Paperclip,
+  Plus,
+  RefreshCw,
+  Send,
+  Share2,
+  Sparkles,
+  Square,
+  ThumbsDown,
+  ThumbsUp,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { SMART_PROMPTS } from '../data/defaults';
+import { isSupportedDocument, parseUploadedFile } from '../services/documentService';
+import {
+  ChatFolder,
+  ChatMessage,
+  Conversation,
+  DocumentItem,
+  FeedbackRating,
+  LanguageMode,
+  ToolPanelTab,
+  TwinConfig,
+} from '../types/auramind';
+import { MarkdownView } from './MarkdownView';
+
+interface ChatViewProps {
+  activeConv: Conversation;
+  folders: ChatFolder[];
+  documents: DocumentItem[];
+  twin: TwinConfig;
+  language: LanguageMode;
+  isStreaming: boolean;
+  streamingText: string;
+  errorMessage: string | null;
+  onChangeConversationFolder: (id: string, folderId: string) => void;
+  onToggleAttachedDoc: (convId: string, docId: string) => void;
+  onAddDocuments: (docs: DocumentItem[]) => void;
+  onOpenToolPanel: (tab: ToolPanelTab) => void;
+  onOpenCodeInCanvas: (code: string, lang: string) => void;
+  onSendMessage: (prompt: string) => void;
+  onRegenerateMessage: (assistantMsgId: string) => void;
+  onRateMessage: (msgId: string, rating: FeedbackRating) => void;
+  onStopStreaming: () => void;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+export function ChatView({
+  activeConv,
+  folders,
+  documents,
+  twin,
+  language,
+  isStreaming,
+  streamingText,
+  errorMessage,
+  onChangeConversationFolder,
+  onToggleAttachedDoc,
+  onAddDocuments,
+  onOpenToolPanel,
+  onOpenCodeInCanvas,
+  onSendMessage,
+  onRegenerateMessage,
+  onRateMessage,
+  onStopStreaming,
+}: ChatViewProps) {
+  const [input, setInput] = useState('');
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [shareToast, setShareToast] = useState<string | null>(null);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const scrollEndRef = useRef<HTMLDivElement>(null);
+
+  const attachedDocs = documents.filter((d) => activeConv.attachedDocIds.includes(d.id));
+  const isFreshConversation =
+    activeConv.messages.length <= 1 && activeConv.messages[0]?.role === 'assistant' && !isStreaming;
+
+  useEffect(() => {
+    scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [activeConv.messages.length, streamingText]);
+
+  useEffect(() => {
+    return () => {
+      window.speechSynthesis?.cancel();
+      recognitionRef.current?.stop();
+    };
+  }, []);
+
+  const handleFileUpload = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setUploadNotice(null);
+    const parsed: DocumentItem[] = [];
+    const rejected: string[] = [];
+
+    for (const file of Array.from(fileList)) {
+      if (!isSupportedDocument(file.name)) {
+        rejected.push(file.name);
+        continue;
+      }
+      try {
+        parsed.push(await parseUploadedFile(file));
+      } catch {
+        rejected.push(file.name);
+      }
+    }
+
+    if (parsed.length > 0) {
+      onAddDocuments(parsed);
+      parsed.forEach((doc) => {
+        if (!activeConv.attachedDocIds.includes(doc.id)) {
+          onToggleAttachedDoc(activeConv.id, doc.id);
+        }
+      });
+    }
+    if (rejected.length > 0) {
+      setUploadNotice(`Unsupported or unreadable file(s): ${rejected.join(', ')}`);
+    }
+  };
+
+  const handleCopy = async (id: string, content: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1600);
+    } catch {
+      // Ignore clipboard restriction
+    }
+  };
+
+  const handleShare = async (msg: ChatMessage) => {
+    const payload = `${twin.name} (AuraMind):\n\n${msg.content}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: activeConv.title, text: payload });
+        return;
+      } catch {
+        // Fallback to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(payload);
+      setShareToast('Response copied to clipboard for sharing!');
+      setTimeout(() => setShareToast(null), 2000);
+    } catch {
+      setShareToast('Unable to copy response automatically.');
+      setTimeout(() => setShareToast(null), 2000);
+    }
+  };
+
+  const toggleSpeak = (msg: ChatMessage) => {
+    if (!('speechSynthesis' in window)) {
+      setVoiceNote('Text-to-speech is not supported in this browser.');
+      return;
+    }
+    if (speakingMsgId === msg.id) {
+      window.speechSynthesis.cancel();
+      setSpeakingMsgId(null);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(msg.content.replace(/[`#*>_]/g, ' '));
+    utterance.lang = language === 'hi' ? 'hi-IN' : 'en-IN';
+    utterance.onend = () => setSpeakingMsgId(null);
+    utterance.onerror = () => setSpeakingMsgId(null);
+    setSpeakingMsgId(msg.id);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const toggleVoiceInput = () => {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const SpeechCtor =
+      (window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike }).SpeechRecognition ??
+      (window as unknown as { webkitSpeechRecognition?: new () => SpeechRecognitionLike })
+        .webkitSpeechRecognition;
+
+    if (!SpeechCtor) {
+      setVoiceNote('Voice-to-text requires Chrome or Edge Web Speech support.');
+      return;
+    }
+
+    setVoiceNote(null);
+    const recognition = new SpeechCtor();
+    recognition.lang = language === 'hi' ? 'hi-IN' : 'en-IN';
+    recognition.interimResults = false;
+    recognition.onresult = (event) => {
+      const transcript = Array.from(event.results)
+        .map((r) => r[0]?.transcript ?? '')
+        .join(' ')
+        .trim();
+      if (transcript) setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+    };
+    recognition.onerror = () => {
+      setListening(false);
+      setVoiceNote('Microphone capture failed or permission was denied.');
+    };
+    recognition.onend = () => setListening(false);
+
+    recognitionRef.current = recognition;
+    setListening(true);
+    recognition.start();
+  };
+
+  const submitPrompt = () => {
+    const trimmed = input.trim();
+    if (!trimmed || isStreaming) return;
+    setInput('');
+    setToolsMenuOpen(false);
+    onSendMessage(trimmed);
+  };
+
+  const extractFirstCodeBlock = (content: string): { lang: string; code: string } | null => {
+    const match = content.match(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/);
+    if (!match) return null;
+    return { lang: match[1] || 'html', code: match[2].trim() };
+  };
+
+  return (
+    <div
+      className={`gpt-chat-column ${dragging ? 'dragging' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        void handleFileUpload(e.dataTransfer.files);
+      }}
+    >
+      <div className="gpt-messages-scroll">
+        {shareToast && (
+          <div className="status-banner success" style={{ maxWidth: 780, width: '100%', margin: '0 auto' }}>
+            {shareToast}
+          </div>
+        )}
+        {errorMessage && (
+          <div className="status-banner error" style={{ maxWidth: 780, width: '100%', margin: '0 auto' }}>
+            {errorMessage}
+          </div>
+        )}
+        {uploadNotice && (
+          <div className="status-banner error" style={{ maxWidth: 780, width: '100%', margin: '0 auto' }}>
+            {uploadNotice}
+          </div>
+        )}
+        {voiceNote && (
+          <div className="status-banner error" style={{ maxWidth: 780, width: '100%', margin: '0 auto' }}>
+            {voiceNote}
+          </div>
+        )}
+
+        {isFreshConversation ? (
+          <div className="gpt-welcome-hero">
+            <div
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: 16,
+                background: 'var(--accent-soft)',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                display: 'grid',
+                placeItems: 'center',
+                fontSize: 26,
+              }}
+            >
+              {twin.avatarEmoji}
+            </div>
+            <h1 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: 26 }}>
+              How can {twin.name} help you today?
+            </h1>
+            <p style={{ margin: 0, color: 'var(--text-secondary)', maxWidth: 560, fontSize: 14 }}>
+              {twin.welcomeMessage}
+            </p>
+
+            <div className="gpt-starter-grid">
+              {SMART_PROMPTS.slice(0, 4).map((sp) => (
+                <button
+                  key={sp.id}
+                  type="button"
+                  className="gpt-starter-card"
+                  onClick={() => onSendMessage(sp.prompt)}
+                >
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--accent-hover)', marginBottom: 4 }}>
+                    {sp.category}
+                  </div>
+                  <div style={{ fontWeight: 600, fontSize: 13.5 }}>{sp.title}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                    {sp.prompt}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          activeConv.messages.map((msg) => {
+            if (msg.role === 'user') {
+              return (
+                <div key={msg.id} className="msg-row user">
+                  <div className="msg-bubble-user">
+                    {msg.attachedDocNames && msg.attachedDocNames.length > 0 && (
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                        {msg.attachedDocNames.map((name) => (
+                          <span key={name} className="badge badge-accent">
+                            <Paperclip size={11} /> {name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <MarkdownView content={msg.content} />
+                  </div>
+                </div>
+              );
+            }
+
+            const firstCode = extractFirstCodeBlock(msg.content);
+
+            return (
+              <div key={msg.id} className="msg-row assistant">
+                <div className="msg-assistant-wrap">
+                  <div className="msg-avatar" aria-hidden="true">
+                    {twin.avatarEmoji}
+                  </div>
+                  <div className="msg-assistant-body">
+                    <div className="msg-meta-inline">
+                      <strong style={{ color: 'var(--text-primary)' }}>{twin.name}</strong>
+                      {msg.modelUsed && <span>· {msg.modelUsed}</span>}
+                    </div>
+
+                    <MarkdownView content={msg.content} />
+
+                    {msg.kbMatches && msg.kbMatches.length > 0 && (
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                        {msg.kbMatches.map((m) => (
+                          <span key={m.entryId} className="badge badge-success">
+                            KB: {m.topic}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="msg-actions">
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => void handleCopy(msg.id, msg.content)}
+                      >
+                        {copiedId === msg.id ? <Check size={12} /> : <Copy size={12} />}
+                        {copiedId === msg.id ? 'Copied' : 'Copy'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        disabled={isStreaming}
+                        onClick={() => onRegenerateMessage(msg.id)}
+                      >
+                        <RefreshCw size={12} /> Regenerate
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => void handleShare(msg)}
+                      >
+                        <Share2 size={12} /> Share
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => toggleSpeak(msg)}
+                      >
+                        {speakingMsgId === msg.id ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                        {speakingMsgId === msg.id ? 'Stop' : 'Speak'}
+                      </button>
+                      {firstCode && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => onOpenCodeInCanvas(firstCode.code, firstCode.lang)}
+                        >
+                          <Code2 size={12} /> Open in Canvas
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-label="Rate helpful"
+                        className={`btn btn-sm btn-ghost ${msg.feedback === 'up' ? 'badge-accent' : ''}`}
+                        onClick={() =>
+                          onRateMessage(msg.id, msg.feedback === 'up' ? null : 'up')
+                        }
+                      >
+                        <ThumbsUp size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Rate unhelpful"
+                        className={`btn btn-sm btn-ghost ${msg.feedback === 'down' ? 'btn-danger' : ''}`}
+                        onClick={() =>
+                          onRateMessage(msg.id, msg.feedback === 'down' ? null : 'down')
+                        }
+                      >
+                        <ThumbsDown size={12} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+
+        {isStreaming && (
+          <div className="msg-row assistant">
+            <div className="msg-assistant-wrap">
+              <div className="msg-avatar">{twin.avatarEmoji}</div>
+              <div className="msg-assistant-body">
+                <div className="msg-meta-inline">
+                  <strong style={{ color: 'var(--text-primary)' }}>{twin.name}</strong>
+                  <span className="badge badge-accent">
+                    <Sparkles size={11} /> Generating...
+                  </span>
+                </div>
+                <MarkdownView content={streamingText || 'Thinking...'} />
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div ref={scrollEndRef} />
+      </div>
+
+      <div className="gpt-composer-wrap">
+        <div className="gpt-composer-pill">
+          {toolsMenuOpen && (
+            <div className="gpt-tools-popover" role="menu">
+              <button
+                type="button"
+                className="gpt-tool-option"
+                onClick={() => {
+                  setToolsMenuOpen(false);
+                  fileInputRef.current?.click();
+                }}
+              >
+                <Paperclip size={16} />
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>Upload File / Document</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    PDF, DOCX, TXT, MD, CSV, JSON, Code
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="gpt-tool-option"
+                onClick={() => {
+                  setToolsMenuOpen(false);
+                  onOpenToolPanel('code');
+                }}
+              >
+                <Code2 size={16} />
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>Live Code Canvas</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    HTML, CSS, JS editor & live preview
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="gpt-tool-option"
+                onClick={() => {
+                  setToolsMenuOpen(false);
+                  onOpenToolPanel('math');
+                }}
+              >
+                <Calculator size={16} />
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>Math & Unit Converter</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    Equations, calculus, units & formulas
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="gpt-tool-option"
+                onClick={() => {
+                  setToolsMenuOpen(false);
+                  onOpenToolPanel('explorer');
+                }}
+              >
+                <Globe size={16} />
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>Live Explorer</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    Or type /wiki, /define, /weather here
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="gpt-tool-option"
+                onClick={() => {
+                  setToolsMenuOpen(false);
+                  onOpenToolPanel('docs');
+                }}
+              >
+                <FileText size={16} />
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>Manage Documents ({documents.length})</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    Summarize, study notes, multi-doc Q&A
+                  </div>
+                </div>
+              </button>
+
+              <div
+                style={{
+                  borderTop: '1px solid var(--border-subtle)',
+                  padding: '6px 10px 2px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+              >
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <FolderOpen size={13} /> Folder
+                </span>
+                <select
+                  aria-label="Conversation folder"
+                  className="select"
+                  style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
+                  value={activeConv.folderId}
+                  onChange={(e) => onChangeConversationFolder(activeConv.id, e.target.value)}
+                >
+                  {folders.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {attachedDocs.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '2px 4px' }}>
+              {attachedDocs.map((doc) => (
+                <span key={doc.id} className="badge badge-accent">
+                  <Paperclip size={11} /> {doc.name}
+                  <button
+                    type="button"
+                    aria-label={`Detach ${doc.name}`}
+                    onClick={() => onToggleAttachedDoc(activeConv.id, doc.id)}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      padding: 0,
+                      display: 'inline-flex',
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          <textarea
+            aria-label="Chat prompt input"
+            className="gpt-composer-textarea"
+            rows={1}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                submitPrompt();
+              }
+            }}
+            placeholder={`Message ${twin.name} — ask anything, solve math, or use /wiki, /define, /weather...`}
+          />
+
+          <div className="gpt-composer-bar">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-label="Tools and attachments"
+                onClick={() => setToolsMenuOpen((o) => !o)}
+              >
+                <Plus size={15} /> Tools
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => fileInputRef.current?.click()}
+                title="Attach PDF, DOCX, TXT, MD, CSV, JSON, or Code"
+              >
+                <Paperclip size={14} /> Attach
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept=".pdf,.docx,.txt,.md,.csv,.json,.js,.jsx,.ts,.tsx,.py,.java,.cpp,.c,.h,.html,.css,.sql,.xml,.yaml,.yml"
+                hidden
+                onChange={(e) => {
+                  void handleFileUpload(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {speakingMsgId && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={() => {
+                    window.speechSynthesis?.cancel();
+                    setSpeakingMsgId(null);
+                  }}
+                >
+                  <VolumeX size={13} /> Stop Audio
+                </button>
+              )}
+              <button
+                type="button"
+                className={`icon-btn btn-sm ${listening ? 'btn-danger' : ''}`}
+                aria-label={listening ? 'Stop voice input' : 'Start voice input'}
+                onClick={toggleVoiceInput}
+                title="Voice-to-Text"
+              >
+                {listening ? <MicOff size={15} /> : <Mic size={15} />}
+              </button>
+              {isStreaming ? (
+                <button type="button" className="btn btn-sm btn-danger" onClick={onStopStreaming}>
+                  <Square size={14} /> Stop
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={!input.trim()}
+                  onClick={submitPrompt}
+                >
+                  <Send size={14} /> Send
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

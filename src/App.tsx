@@ -1,0 +1,763 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  Code2,
+  Edit2,
+  Eye,
+  Menu,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Search,
+  Settings,
+  Sun,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { ChatView } from './components/ChatView';
+import { SettingsModal } from './components/SettingsModal';
+import { UnifiedWorkspacePanel } from './components/UnifiedWorkspacePanel';
+import {
+  createWelcomeConversation,
+  DEFAULT_CODE_PROJECT,
+  DEFAULT_FOLDERS,
+  DEFAULT_KNOWLEDGE_BASE,
+  DEFAULT_PREFERENCES,
+  DEFAULT_PROVIDER_SETTINGS,
+  DEFAULT_TWIN,
+} from './data/defaults';
+import { streamAuraMindResponse } from './services/aiService';
+import { clearAllAuraMindStorage, loadState, saveState } from './services/storage';
+import {
+  AuraMindBundle,
+  ChatFolder,
+  ChatMessage,
+  CodeProject,
+  ComplexityMode,
+  Conversation,
+  DocumentItem,
+  FeedbackRating,
+  KnowledgeEntry,
+  LanguageMode,
+  PersonalityMode,
+  ProviderSettings,
+  SettingsModalTab,
+  ToolPanelTab,
+  TwinConfig,
+  UIPreferences,
+} from './types/auramind';
+
+export function App() {
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [toolPanelOpen, setToolPanelOpen] = useState(false);
+  const [toolPanelTab, setToolPanelTab] = useState<ToolPanelTab>('code');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsModalTab>('providers');
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedFolder, setSelectedFolder] = useState<string>('all');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
+
+  const [twin, setTwin] = useState<TwinConfig>(() => loadState('twin', DEFAULT_TWIN));
+  const [knowledgeBase, setKnowledgeBase] = useState<KnowledgeEntry[]>(() =>
+    loadState('kb', DEFAULT_KNOWLEDGE_BASE),
+  );
+  const [folders] = useState<ChatFolder[]>(() => loadState('folders', DEFAULT_FOLDERS));
+  const [conversations, setConversations] = useState<Conversation[]>(() =>
+    loadState('conversations', [createWelcomeConversation(DEFAULT_TWIN.welcomeMessage)]),
+  );
+  const [activeConvId, setActiveConvId] = useState<string>(() =>
+    loadState('activeConvId', 'conv-welcome'),
+  );
+  const [documents, setDocuments] = useState<DocumentItem[]>(() => loadState('documents', []));
+  const [codeProject, setCodeProject] = useState<CodeProject>(() =>
+    loadState('codeProject', DEFAULT_CODE_PROJECT),
+  );
+  const [providerSettings, setProviderSettings] = useState<ProviderSettings>(() =>
+    loadState('providers', DEFAULT_PROVIDER_SETTINGS),
+  );
+  const [preferences, setPreferences] = useState<UIPreferences>(() =>
+    loadState('preferences_v4', DEFAULT_PREFERENCES),
+  );
+
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [streamingText, setStreamingText] = useState('');
+  const [chatError, setChatError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => saveState('twin', twin), [twin]);
+  useEffect(() => saveState('kb', knowledgeBase), [knowledgeBase]);
+  useEffect(() => saveState('conversations', conversations), [conversations]);
+  useEffect(() => saveState('activeConvId', activeConvId), [activeConvId]);
+  useEffect(() => saveState('documents', documents), [documents]);
+  useEffect(() => saveState('codeProject', codeProject), [codeProject]);
+  useEffect(() => saveState('providers', providerSettings), [providerSettings]);
+  useEffect(() => saveState('preferences_v4', preferences), [preferences]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-theme', preferences.theme);
+    root.setAttribute(
+      'data-mode',
+      toolPanelOpen ? (toolPanelTab === 'code' ? 'coder' : toolPanelTab) : 'default',
+    );
+    root.setAttribute('data-contrast', preferences.highContrast ? 'high' : 'normal');
+    root.setAttribute('data-large-text', String(preferences.largeText));
+    root.setAttribute('data-reduce-motion', String(preferences.reduceMotion));
+  }, [preferences, toolPanelOpen, toolPanelTab]);
+
+  const activeConv =
+    conversations.find((c) => c.id === activeConvId) ?? conversations[0];
+
+  const filteredConversations = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return conversations
+      .filter((c) => selectedFolder === 'all' || c.folderId === selectedFolder)
+      .filter((c) => {
+        if (!q) return true;
+        return (
+          c.title.toLowerCase().includes(q) ||
+          c.messages.some((m) => m.content.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }, [conversations, selectedFolder, searchQuery]);
+
+  const runAssistantTurn = async (
+    convId: string,
+    promptText: string,
+    historyForAI: ChatMessage[],
+    attachedDocIds: string[],
+  ) => {
+    setChatError(null);
+    setIsStreaming(true);
+    setStreamingText('');
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const attachedDocs = documents.filter((d) => attachedDocIds.includes(d.id));
+
+    try {
+      const result = await streamAuraMindResponse({
+        prompt: promptText,
+        history: historyForAI,
+        providerSettings,
+        twin,
+        knowledgeBase,
+        attachedDocs,
+        language: preferences.language,
+        complexity: preferences.complexity,
+        personality: preferences.personality,
+        onToken: (partial) => setStreamingText(partial),
+        signal: controller.signal,
+      });
+
+      const assistantMsg: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: 'assistant',
+        content: result.content,
+        createdAt: Date.now(),
+        kbMatches: result.kbMatches,
+        modelUsed: result.modelUsed,
+        feedback: null,
+      };
+
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === convId
+            ? {
+                ...c,
+                updatedAt: Date.now(),
+                messages: [...c.messages, assistantMsg],
+              }
+            : c,
+        ),
+      );
+    } catch (err) {
+      if ((err as Error).name !== 'AbortError') {
+        setChatError(err instanceof Error ? err.message : 'Failed to generate AI response.');
+      }
+    } finally {
+      setIsStreaming(false);
+      setStreamingText('');
+      abortRef.current = null;
+    }
+  };
+
+  const handleSendMessage = (
+    promptText: string,
+    overrideConvId?: string,
+    overrideDocIds?: string[],
+  ) => {
+    const targetId = overrideConvId ?? activeConv.id;
+    const conv = conversations.find((c) => c.id === targetId) ?? activeConv;
+    const docIds = overrideDocIds ?? conv.attachedDocIds;
+    const attachedNames = documents
+      .filter((d) => docIds.includes(d.id))
+      .map((d) => d.name);
+
+    const userMsg: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: 'user',
+      content: promptText,
+      createdAt: Date.now(),
+      attachedDocNames: attachedNames.length > 0 ? attachedNames : undefined,
+    };
+
+    const nextTitle =
+      conv.messages.length <= 1 &&
+      (conv.title.startsWith('Welcome') || conv.title.startsWith('New Chat'))
+        ? promptText.slice(0, 38)
+        : conv.title;
+
+    const updatedHistory = [...conv.messages, userMsg];
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === targetId
+          ? {
+              ...c,
+              title: nextTitle,
+              updatedAt: Date.now(),
+              attachedDocIds: docIds,
+              messages: updatedHistory,
+            }
+          : c,
+      ),
+    );
+
+    void runAssistantTurn(targetId, promptText, conv.messages, docIds);
+  };
+
+  const handleRegenerateMessage = (assistantMsgId: string) => {
+    const msgs = activeConv.messages;
+    const idx = msgs.findIndex((m) => m.id === assistantMsgId);
+    if (idx <= 0) return;
+
+    const precedingUser = [...msgs.slice(0, idx)].reverse().find((m) => m.role === 'user');
+    if (!precedingUser) return;
+
+    const truncated = msgs.slice(0, idx);
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === activeConv.id ? { ...c, messages: truncated, updatedAt: Date.now() } : c,
+      ),
+    );
+
+    void runAssistantTurn(
+      activeConv.id,
+      precedingUser.content,
+      truncated.slice(0, -1),
+      activeConv.attachedDocIds,
+    );
+  };
+
+  const createNewConversation = (
+    folderId = 'folder-general',
+    attachDocIds: string[] = [],
+  ): string => {
+    const id = crypto.randomUUID();
+    const now = Date.now();
+    const conv: Conversation = {
+      id,
+      title: `New Chat ${conversations.length + 1}`,
+      folderId,
+      createdAt: now,
+      updatedAt: now,
+      attachedDocIds: attachDocIds,
+      messages: [
+        {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          content: twin.welcomeMessage,
+          createdAt: now,
+          modelUsed: `${twin.name} Twin`,
+        },
+      ],
+    };
+    setConversations((prev) => [conv, ...prev]);
+    setActiveConvId(id);
+    return id;
+  };
+
+  const handleDeleteConversation = (id: string) => {
+    if (conversations.length <= 1) {
+      const fresh = createWelcomeConversation(twin.welcomeMessage);
+      setConversations([fresh]);
+      setActiveConvId(fresh.id);
+      return;
+    }
+    const remaining = conversations.filter((c) => c.id !== id);
+    setConversations(remaining);
+    if (activeConvId === id && remaining[0]) {
+      setActiveConvId(remaining[0].id);
+    }
+  };
+
+  const handleImportBundle = (bundle: Partial<AuraMindBundle>) => {
+    if (bundle.twin) setTwin(bundle.twin);
+    if (bundle.knowledgeBase) setKnowledgeBase(bundle.knowledgeBase);
+    if (bundle.preferences) setPreferences(bundle.preferences);
+    if (bundle.providerSettings) setProviderSettings(bundle.providerSettings);
+  };
+
+  const handleResetAll = () => {
+    clearAllAuraMindStorage();
+    setTwin(DEFAULT_TWIN);
+    setKnowledgeBase(DEFAULT_KNOWLEDGE_BASE);
+    setDocuments([]);
+    setCodeProject(DEFAULT_CODE_PROJECT);
+    setProviderSettings(DEFAULT_PROVIDER_SETTINGS);
+    setPreferences(DEFAULT_PREFERENCES);
+    const fresh = createWelcomeConversation(DEFAULT_TWIN.welcomeMessage);
+    setConversations([fresh]);
+    setActiveConvId(fresh.id);
+  };
+
+  const handleOpenCodeInCanvas = (code: string, lang: string) => {
+    const lowerLang = lang.toLowerCase();
+    if (lowerLang === 'css') {
+      setCodeProject((p) => ({ ...p, css: code, updatedAt: Date.now() }));
+    } else if (lowerLang === 'js' || lowerLang === 'javascript') {
+      setCodeProject((p) => ({ ...p, js: code, updatedAt: Date.now() }));
+    } else {
+      setCodeProject((p) => ({ ...p, html: code, updatedAt: Date.now() }));
+    }
+    setToolPanelTab('code');
+    setToolPanelOpen(true);
+  };
+
+  const activeProvider = providerSettings.providers[providerSettings.activeProvider];
+
+  return (
+    <div className="gpt-shell">
+      <div className="ambient-bg" aria-hidden="true">
+        <div className="ambient-glow glow-a" />
+        <div className="ambient-glow glow-b" />
+        <div className="dot-pattern" />
+      </div>
+      {!preferences.focusMode && (
+        <aside
+          className={`gpt-sidebar ${!sidebarOpen ? 'collapsed' : ''} ${mobileDrawerOpen ? 'mobile-open' : ''}`}
+          aria-label="Conversation history"
+        >
+          <div className="gpt-sidebar-top">
+            <div className="brand-logo">
+              <div className="brand-mark">A</div>
+              <span className="brand-title">AuraMind</span>
+            </div>
+            <div style={{ display: 'flex', gap: 4 }}>
+              <button
+                type="button"
+                className="icon-btn btn-sm"
+                aria-label="New chat"
+                title="New chat"
+                onClick={() => {
+                  createNewConversation(selectedFolder === 'all' ? 'folder-general' : selectedFolder);
+                  setMobileDrawerOpen(false);
+                }}
+              >
+                <Plus size={15} />
+              </button>
+              <button
+                type="button"
+                className="icon-btn btn-sm mobile-only"
+                aria-label="Close sidebar"
+                onClick={() => setMobileDrawerOpen(false)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+          </div>
+
+          <div style={{ position: 'relative' }}>
+            <Search
+              size={14}
+              style={{
+                position: 'absolute',
+                left: 10,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: 'var(--text-muted)',
+              }}
+            />
+            <input
+              aria-label="Search conversations"
+              className="input"
+              style={{ paddingLeft: 30, fontSize: 12.5 }}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search chats..."
+            />
+          </div>
+
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`smart-chip ${selectedFolder === 'all' ? 'btn-primary' : ''}`}
+              onClick={() => setSelectedFolder('all')}
+            >
+              All
+            </button>
+            {folders.map((folder) => (
+              <button
+                key={folder.id}
+                type="button"
+                className={`smart-chip ${selectedFolder === folder.id ? 'btn-primary' : ''}`}
+                onClick={() => setSelectedFolder(folder.id)}
+              >
+                {folder.name.split(' ')[0]}
+              </button>
+            ))}
+          </div>
+
+          <div className="gpt-threads-scroll">
+            {filteredConversations.map((conv) => {
+              const isActive = conv.id === activeConv.id;
+              const isEditing = editingId === conv.id;
+              return (
+                <div
+                  key={conv.id}
+                  className={`chat-thread-item ${isActive ? 'active' : ''}`}
+                >
+                  {isEditing ? (
+                    <form
+                      style={{ display: 'flex', gap: 4, flex: 1 }}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (editingTitle.trim()) {
+                          setConversations((prev) =>
+                            prev.map((c) =>
+                              c.id === conv.id ? { ...c, title: editingTitle.trim() } : c,
+                            ),
+                          );
+                        }
+                        setEditingId(null);
+                      }}
+                    >
+                      <input
+                        aria-label="Rename conversation"
+                        className="input"
+                        style={{ padding: '4px 8px', fontSize: 12.5 }}
+                        value={editingTitle}
+                        onChange={(e) => setEditingTitle(e.target.value)}
+                        autoFocus
+                      />
+                      <button type="submit" className="btn btn-sm btn-primary" aria-label="Save title">
+                        <Check size={12} />
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveConvId(conv.id);
+                          setMobileDrawerOpen(false);
+                        }}
+                        style={{
+                          flex: 1,
+                          textAlign: 'left',
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontWeight: 500,
+                            fontSize: 13,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {conv.title}
+                        </div>
+                      </button>
+
+                      <div style={{ display: 'flex', gap: 2 }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          aria-label={`Rename ${conv.title}`}
+                          onClick={() => {
+                            setEditingId(conv.id);
+                            setEditingTitle(conv.title);
+                          }}
+                        >
+                          <Edit2 size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          aria-label={`Delete ${conv.title}`}
+                          onClick={() => handleDeleteConversation(conv.id)}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            className="gpt-sidebar-profile"
+            onClick={() => {
+              setSettingsTab('twin');
+              setSettingsOpen(true);
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+              <span style={{ fontSize: 20 }}>{twin.avatarEmoji}</span>
+              <div style={{ overflow: 'hidden' }}>
+                <div style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {twin.name} · Settings
+                </div>
+                <div style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {activeProvider.model} · {knowledgeBase.length} KB
+                </div>
+              </div>
+            </div>
+            <Settings size={15} color="var(--text-secondary)" />
+          </button>
+        </aside>
+      )}
+
+      <div className="gpt-main-wrapper">
+        <header className="gpt-topbar">
+          <div className="gpt-topbar-left">
+            {!preferences.focusMode && (
+              <>
+                <button
+                  type="button"
+                  className="icon-btn btn-sm mobile-only"
+                  aria-label="Open conversations"
+                  onClick={() => setMobileDrawerOpen(true)}
+                >
+                  <Menu size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn btn-sm"
+                  aria-label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
+                  onClick={() => setSidebarOpen((s) => !s)}
+                >
+                  {sidebarOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              className="pill-select"
+              onClick={() => {
+                setSettingsTab('providers');
+                setSettingsOpen(true);
+              }}
+              title="Configure AI Provider, Twin & Knowledge Base"
+            >
+              <span>{twin.avatarEmoji}</span>
+              <strong>{twin.name}</strong>
+              <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                · {activeProvider.id === 'builtin' ? 'Built-in v2' : activeProvider.model}
+              </span>
+            </button>
+
+            <select
+              aria-label="Language mode"
+              className="pill-select"
+              value={preferences.language}
+              onChange={(e) =>
+                setPreferences((p) => ({ ...p, language: e.target.value as LanguageMode }))
+              }
+            >
+              <option value="en">EN</option>
+              <option value="hi">हिंदी</option>
+              <option value="hinglish">Hinglish</option>
+            </select>
+
+            <select
+              aria-label="Complexity mode"
+              className="pill-select"
+              value={preferences.complexity}
+              onChange={(e) =>
+                setPreferences((p) => ({ ...p, complexity: e.target.value as ComplexityMode }))
+              }
+            >
+              <option value="beginner">Beginner</option>
+              <option value="expert">Expert</option>
+            </select>
+
+            <select
+              aria-label="AI personality mode"
+              className="pill-select"
+              value={preferences.personality}
+              onChange={(e) =>
+                setPreferences((p) => ({ ...p, personality: e.target.value as PersonalityMode }))
+              }
+            >
+              <option value="balanced">Balanced</option>
+              <option value="teacher">Teacher</option>
+              <option value="developer">Developer</option>
+              <option value="researcher">Researcher</option>
+              <option value="writer">Writer</option>
+            </select>
+          </div>
+
+          <div className="gpt-topbar-right">
+            <button
+              type="button"
+              className={`icon-btn btn-sm ${toolPanelOpen ? 'active' : ''}`}
+              onClick={() => setToolPanelOpen((o) => !o)}
+            >
+              <Code2 size={15} /> Canvas & Tools
+            </button>
+
+            <button
+              type="button"
+              className={`icon-btn btn-sm ${preferences.focusMode ? 'active' : ''}`}
+              onClick={() => setPreferences((p) => ({ ...p, focusMode: !p.focusMode }))}
+              title="Toggle Focus Mode"
+            >
+              <Eye size={15} />
+            </button>
+
+            <button
+              type="button"
+              className="icon-btn btn-sm"
+              aria-label="Open Settings"
+              onClick={() => {
+                setSettingsTab('providers');
+                setSettingsOpen(true);
+              }}
+            >
+              <Settings size={15} />
+            </button>
+
+            <button
+              type="button"
+              className="icon-btn btn-sm"
+              aria-label="Toggle dark or light theme"
+              onClick={() =>
+                setPreferences((p) => ({
+                  ...p,
+                  theme: p.theme === 'dark' ? 'light' : 'dark',
+                }))
+              }
+            >
+              {preferences.theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+          </div>
+        </header>
+
+        <div className="gpt-body-split">
+          <ChatView
+            activeConv={activeConv}
+            folders={folders}
+            documents={documents}
+            twin={twin}
+            language={preferences.language}
+            isStreaming={isStreaming}
+            streamingText={streamingText}
+            errorMessage={chatError}
+            onChangeConversationFolder={(id, folderId) =>
+              setConversations((prev) =>
+                prev.map((c) => (c.id === id ? { ...c, folderId } : c)),
+              )
+            }
+            onToggleAttachedDoc={(convId, docId) =>
+              setConversations((prev) =>
+                prev.map((c) => {
+                  if (c.id !== convId) return c;
+                  const exists = c.attachedDocIds.includes(docId);
+                  return {
+                    ...c,
+                    attachedDocIds: exists
+                      ? c.attachedDocIds.filter((x) => x !== docId)
+                      : [...c.attachedDocIds, docId],
+                  };
+                }),
+              )
+            }
+            onAddDocuments={(newDocs) => setDocuments((prev) => [...newDocs, ...prev])}
+            onOpenToolPanel={(tab) => {
+              setToolPanelTab(tab);
+              setToolPanelOpen(true);
+            }}
+            onOpenCodeInCanvas={handleOpenCodeInCanvas}
+            onSendMessage={(prompt) => handleSendMessage(prompt)}
+            onRegenerateMessage={handleRegenerateMessage}
+            onRateMessage={(msgId, rating: FeedbackRating) =>
+              setConversations((prev) =>
+                prev.map((c) =>
+                  c.id === activeConv.id
+                    ? {
+                        ...c,
+                        messages: c.messages.map((m) =>
+                          m.id === msgId ? { ...m, feedback: rating } : m,
+                        ),
+                      }
+                    : c,
+                ),
+              )
+            }
+            onStopStreaming={() => abortRef.current?.abort()}
+          />
+
+          <UnifiedWorkspacePanel
+            open={toolPanelOpen}
+            activeTab={toolPanelTab}
+            onChangeTab={setToolPanelTab}
+            onClose={() => setToolPanelOpen(false)}
+            codeProject={codeProject}
+            onUpdateCodeProject={setCodeProject}
+            documents={documents}
+            onAddDocuments={(newDocs) => setDocuments((prev) => [...newDocs, ...prev])}
+            onDeleteDocument={(id) =>
+              setDocuments((prev) => prev.filter((d) => d.id !== id))
+            }
+            onAskDocsInChat={(docIds, starterPrompt) => {
+              const newId = createNewConversation('folder-docs', docIds);
+              setToolPanelOpen(false);
+              setTimeout(() => handleSendMessage(starterPrompt, newId, docIds), 0);
+            }}
+            providerSettings={providerSettings}
+            twin={twin}
+            knowledgeBase={knowledgeBase}
+            language={preferences.language}
+            complexity={preferences.complexity}
+            personality={preferences.personality}
+          />
+        </div>
+      </div>
+
+      <SettingsModal
+        open={settingsOpen}
+        activeTab={settingsTab}
+        onChangeTab={setSettingsTab}
+        onClose={() => setSettingsOpen(false)}
+        twin={twin}
+        knowledgeBase={knowledgeBase}
+        providerSettings={providerSettings}
+        preferences={preferences}
+        onUpdateTwin={setTwin}
+        onSaveKnowledge={setKnowledgeBase}
+        onUpdateProviders={setProviderSettings}
+        onUpdatePreferences={setPreferences}
+        onImportBundle={handleImportBundle}
+        onResetAll={handleResetAll}
+        onTestTwinInChat={() => createNewConversation('folder-general')}
+      />
+    </div>
+  );
+}
+
+export default App;
