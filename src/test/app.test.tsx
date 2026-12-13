@@ -18,8 +18,17 @@ describe('AuraMind Unified ChatGPT App integration', () => {
     expect(screen.getByRole('button', { name: /Canvas & Tools/i })).toBeInTheDocument();
   });
 
-  it('handles AI Chat with Knowledge Base citations and inline unit conversion', async () => {
+  it('handles AI Chat with Knowledge Base citations, inline unit conversion, and custom folders', async () => {
     render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Add chat folder/i }));
+    fireEvent.change(screen.getByLabelText('New folder name'), {
+      target: { value: 'Projects' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('button', { name: 'Projects' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
 
     const input = screen.getByLabelText('Chat prompt input');
     fireEvent.change(input, {
@@ -47,11 +56,11 @@ describe('AuraMind Unified ChatGPT App integration', () => {
     );
   });
 
-  it('opens Canvas & Tools side drawer and detects JS syntax errors', () => {
+  it('opens lazy Canvas & Tools side drawer and detects JS syntax errors', async () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole('button', { name: /Canvas & Tools/i }));
-    expect(screen.getByText('Live Sandbox Preview')).toBeInTheDocument();
+    expect(await screen.findByText('Live Sandbox Preview')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'JS' }));
     const editor = screen.getByLabelText('JS code editor');
@@ -59,11 +68,13 @@ describe('AuraMind Unified ChatGPT App integration', () => {
     expect(screen.getByText(/JavaScript Syntax Issue:/i)).toBeInTheDocument();
   });
 
-  it('opens Settings modal to add Knowledge Base entries and configure AI Twin', () => {
+  it('opens lazy Settings modal to add Knowledge Base entries and configure AI Twin', async () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole('button', { name: /Open Settings/i }));
-    expect(screen.getByRole('dialog', { name: /AuraMind Settings/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('dialog', { name: /AuraMind Settings/i }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: /Knowledge Base/i }));
     fireEvent.change(screen.getByLabelText('Topic'), { target: { value: 'Campus WiFi' } });
@@ -81,5 +92,35 @@ describe('AuraMind Unified ChatGPT App integration', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Close settings/i }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('starts a new conversation cleanly when asking about an uploaded document', async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Canvas & Tools/i }));
+    expect(await screen.findByText('Live Sandbox Preview')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Docs \(0\)/i }));
+    const drawerFileInput = document.querySelector(
+      '.side-canvas-drawer input[type="file"]',
+    ) as HTMLInputElement;
+    const sampleDoc = new File(
+      ['AuraMind supports multi-document question answering in a single thread.'],
+      'guide.txt',
+      { type: 'text/plain' },
+    );
+    fireEvent.change(drawerFileInput, { target: { files: [sampleDoc] } });
+
+    const matches = await screen.findAllByText('guide.txt');
+    expect(matches.length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /Ask Selected/i }));
+
+    await waitFor(
+      () => {
+        expect(screen.getByText(/Document Insights \(1 attached\)/i)).toBeInTheDocument();
+        expect(screen.queryByText(/Generating\.\.\./i)).not.toBeInTheDocument();
+      },
+      { timeout: 4000 },
+    );
   });
 });

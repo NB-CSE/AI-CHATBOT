@@ -36,12 +36,19 @@ import {
 } from '../types/auramind';
 import { MarkdownView } from './MarkdownView';
 
+interface CanvasCodeBlocks {
+  html?: string;
+  css?: string;
+  js?: string;
+}
+
 interface ChatViewProps {
   activeConv: Conversation;
   folders: ChatFolder[];
   documents: DocumentItem[];
   twin: TwinConfig;
   language: LanguageMode;
+  voiceAutoSpeak: boolean;
   isStreaming: boolean;
   streamingText: string;
   errorMessage: string | null;
@@ -49,7 +56,7 @@ interface ChatViewProps {
   onToggleAttachedDoc: (convId: string, docId: string) => void;
   onAddDocuments: (docs: DocumentItem[]) => void;
   onOpenToolPanel: (tab: ToolPanelTab) => void;
-  onOpenCodeInCanvas: (code: string, lang: string) => void;
+  onOpenCodeInCanvas: (blocks: CanvasCodeBlocks) => void;
   onSendMessage: (prompt: string) => void;
   onRegenerateMessage: (assistantMsgId: string) => void;
   onRateMessage: (msgId: string, rating: FeedbackRating) => void;
@@ -72,6 +79,7 @@ export function ChatView({
   documents,
   twin,
   language,
+  voiceAutoSpeak,
   isStreaming,
   streamingText,
   errorMessage,
@@ -98,6 +106,8 @@ export function ChatView({
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollEndRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  const lastSpokenMsgIdRef = useRef<string | null>(null);
 
   const attachedDocs = documents.filter((d) => activeConv.attachedDocIds.includes(d.id));
   const isFreshConversation =
@@ -106,6 +116,44 @@ export function ChatView({
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeConv.messages.length, streamingText]);
+
+  useEffect(() => {
+    if (!toolsMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (composerRef.current && !composerRef.current.contains(event.target as Node)) {
+        setToolsMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setToolsMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [toolsMenuOpen]);
+
+  useEffect(() => {
+    if (!voiceAutoSpeak || isStreaming || !('speechSynthesis' in window)) return;
+    const latest = activeConv.messages[activeConv.messages.length - 1];
+    if (
+      latest &&
+      latest.role === 'assistant' &&
+      activeConv.messages.length > 1 &&
+      lastSpokenMsgIdRef.current !== latest.id
+    ) {
+      lastSpokenMsgIdRef.current = latest.id;
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(latest.content.replace(/[`#*>_]/g, ' '));
+      utterance.lang = language === 'hi' ? 'hi-IN' : 'en-IN';
+      utterance.onend = () => setSpeakingMsgId(null);
+      utterance.onerror = () => setSpeakingMsgId(null);
+      setSpeakingMsgId(latest.id);
+      window.speechSynthesis.speak(utterance);
+    }
+  }, [voiceAutoSpeak, isStreaming, activeConv.messages, language]);
 
   useEffect(() => {
     return () => {
@@ -240,10 +288,23 @@ export function ChatView({
     onSendMessage(trimmed);
   };
 
-  const extractFirstCodeBlock = (content: string): { lang: string; code: string } | null => {
-    const match = content.match(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/);
-    if (!match) return null;
-    return { lang: match[1] || 'html', code: match[2].trim() };
+  const extractCanvasBlocks = (content: string): CanvasCodeBlocks | null => {
+    const blocks: CanvasCodeBlocks = {};
+    const regex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(content)) !== null) {
+      const lang = (match[1] || 'html').toLowerCase();
+      const code = match[2].trim();
+      if (!code) continue;
+      if (lang === 'css') {
+        blocks.css = code;
+      } else if (lang === 'js' || lang === 'javascript') {
+        blocks.js = code;
+      } else if (!blocks.html) {
+        blocks.html = code;
+      }
+    }
+    return blocks.html || blocks.css || blocks.js ? blocks : null;
   };
 
   return (
@@ -345,7 +406,7 @@ export function ChatView({
               );
             }
 
-            const firstCode = extractFirstCodeBlock(msg.content);
+            const canvasBlocks = extractCanvasBlocks(msg.content);
 
             return (
               <div key={msg.id} className="msg-row assistant">
@@ -403,11 +464,11 @@ export function ChatView({
                         {speakingMsgId === msg.id ? <VolumeX size={12} /> : <Volume2 size={12} />}
                         {speakingMsgId === msg.id ? 'Stop' : 'Speak'}
                       </button>
-                      {firstCode && (
+                      {canvasBlocks && (
                         <button
                           type="button"
                           className="btn btn-sm"
-                          onClick={() => onOpenCodeInCanvas(firstCode.code, firstCode.lang)}
+                          onClick={() => onOpenCodeInCanvas(canvasBlocks)}
                         >
                           <Code2 size={12} /> Open in Canvas
                         </button>
@@ -461,7 +522,7 @@ export function ChatView({
       </div>
 
       <div className="gpt-composer-wrap">
-        <div className="gpt-composer-pill">
+        <div className="gpt-composer-pill" ref={composerRef}>
           {toolsMenuOpen && (
             <div className="gpt-tools-popover" role="menu">
               <button

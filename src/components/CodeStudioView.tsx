@@ -1,4 +1,3 @@
-import JSZip from 'jszip';
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -238,6 +237,7 @@ ${project.html}
   };
 
   const downloadZipBundle = async () => {
+    const { default: JSZip } = await import('jszip');
     const zip = new JSZip();
     zip.file(
       'index.html',

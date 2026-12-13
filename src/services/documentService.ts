@@ -1,9 +1,4 @@
-import * as mammoth from 'mammoth/mammoth.browser';
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { ComplexityMode, DocumentItem } from '../types/auramind';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 const SUPPORTED_EXTENSIONS = new Set([
   'pdf',
@@ -39,6 +34,11 @@ export function isSupportedDocument(filename: string): boolean {
 }
 
 async function extractPdfText(buffer: ArrayBuffer): Promise<string> {
+  const [pdfjsLib, workerMod] = await Promise.all([
+    import('pdfjs-dist'),
+    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+  ]);
+  pdfjsLib.GlobalWorkerOptions.workerSrc = workerMod.default;
   const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
   const pdf = await loadingTask.promise;
   const pageTexts: string[] = [];
@@ -60,6 +60,7 @@ async function extractPdfText(buffer: ArrayBuffer): Promise<string> {
 }
 
 async function extractDocxText(buffer: ArrayBuffer): Promise<string> {
+  const mammoth = await import('mammoth/mammoth.browser');
   const result = await mammoth.extractRawText({ arrayBuffer: buffer });
   return result.value.trim() || '(DOCX document contained no readable text.)';
 }

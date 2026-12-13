@@ -245,6 +245,16 @@ export function SettingsModal({
                     />
                     Reduce Motion & Animations
                   </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <input
+                      type="checkbox"
+                      checked={preferences.voiceAutoSpeak}
+                      onChange={(e) =>
+                        onUpdatePreferences({ ...preferences, voiceAutoSpeak: e.target.checked })
+                      }
+                    />
+                    Auto-speak AI replies aloud
+                  </label>
                 </div>
               </div>
             </div>

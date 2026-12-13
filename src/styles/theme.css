@@ -589,6 +589,11 @@ a {
   min-height: 0;
 }
 
+.side-canvas-drawer .grid-2,
+.side-canvas-drawer .grid-3 {
+  grid-template-columns: 1fr;
+}
+
 /* Settings Modal */
 .modal-backdrop {
   position: fixed;

@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Code2,
+  Download,
   Edit2,
   Eye,
+  FolderPlus,
   Menu,
   Moon,
   PanelLeftClose,
@@ -16,8 +18,15 @@ import {
   X,
 } from 'lucide-react';
 import { ChatView } from './components/ChatView';
-import { SettingsModal } from './components/SettingsModal';
-import { UnifiedWorkspacePanel } from './components/UnifiedWorkspacePanel';
+
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
+);
+const UnifiedWorkspacePanel = lazy(() =>
+  import('./components/UnifiedWorkspacePanel').then((m) => ({
+    default: m.UnifiedWorkspacePanel,
+  })),
+);
 import {
   createWelcomeConversation,
   DEFAULT_CODE_PROJECT,
@@ -58,6 +67,8 @@ export function App() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFolder, setSelectedFolder] = useState<string>('all');
+  const [addingFolder, setAddingFolder] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
 
@@ -65,7 +76,7 @@ export function App() {
   const [knowledgeBase, setKnowledgeBase] = useState<KnowledgeEntry[]>(() =>
     loadState('kb', DEFAULT_KNOWLEDGE_BASE),
   );
-  const [folders] = useState<ChatFolder[]>(() => loadState('folders', DEFAULT_FOLDERS));
+  const [folders, setFolders] = useState<ChatFolder[]>(() => loadState('folders', DEFAULT_FOLDERS));
   const [conversations, setConversations] = useState<Conversation[]>(() =>
     loadState('conversations', [createWelcomeConversation(DEFAULT_TWIN.welcomeMessage)]),
   );
@@ -87,9 +98,19 @@ export function App() {
   const [streamingText, setStreamingText] = useState('');
   const [chatError, setChatError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => saveState('twin', twin), [twin]);
   useEffect(() => saveState('kb', knowledgeBase), [knowledgeBase]);
+  useEffect(() => saveState('folders', folders), [folders]);
   useEffect(() => saveState('conversations', conversations), [conversations]);
   useEffect(() => saveState('activeConvId', activeConvId), [activeConvId]);
   useEffect(() => saveState('documents', documents), [documents]);
@@ -151,9 +172,13 @@ export function App() {
         language: preferences.language,
         complexity: preferences.complexity,
         personality: preferences.personality,
-        onToken: (partial) => setStreamingText(partial),
+        onToken: (partial) => {
+          if (mountedRef.current) setStreamingText(partial);
+        },
         signal: controller.signal,
       });
+
+      if (!mountedRef.current || controller.signal.aborted) return;
 
       const assistantMsg: ChatMessage = {
         id: crypto.randomUUID(),
@@ -177,23 +202,25 @@ export function App() {
         ),
       );
     } catch (err) {
-      if ((err as Error).name !== 'AbortError') {
+      if (mountedRef.current && (err as Error).name !== 'AbortError') {
         setChatError(err instanceof Error ? err.message : 'Failed to generate AI response.');
       }
     } finally {
-      setIsStreaming(false);
-      setStreamingText('');
+      if (mountedRef.current) {
+        setIsStreaming(false);
+        setStreamingText('');
+      }
       abortRef.current = null;
     }
   };
 
   const handleSendMessage = (
     promptText: string,
-    overrideConvId?: string,
+    overrideConv?: Conversation,
     overrideDocIds?: string[],
   ) => {
-    const targetId = overrideConvId ?? activeConv.id;
-    const conv = conversations.find((c) => c.id === targetId) ?? activeConv;
+    const conv = overrideConv ?? activeConv;
+    const targetId = conv.id;
     const docIds = overrideDocIds ?? conv.attachedDocIds;
     const attachedNames = documents
       .filter((d) => docIds.includes(d.id))
@@ -257,7 +284,7 @@ export function App() {
   const createNewConversation = (
     folderId = 'folder-general',
     attachDocIds: string[] = [],
-  ): string => {
+  ): Conversation => {
     const id = crypto.randomUUID();
     const now = Date.now();
     const conv: Conversation = {
@@ -279,7 +306,7 @@ export function App() {
     };
     setConversations((prev) => [conv, ...prev]);
     setActiveConvId(id);
-    return id;
+    return conv;
   };
 
   const handleDeleteConversation = (id: string) => {
@@ -307,6 +334,7 @@ export function App() {
     clearAllAuraMindStorage();
     setTwin(DEFAULT_TWIN);
     setKnowledgeBase(DEFAULT_KNOWLEDGE_BASE);
+    setFolders(DEFAULT_FOLDERS);
     setDocuments([]);
     setCodeProject(DEFAULT_CODE_PROJECT);
     setProviderSettings(DEFAULT_PROVIDER_SETTINGS);
@@ -316,15 +344,33 @@ export function App() {
     setActiveConvId(fresh.id);
   };
 
-  const handleOpenCodeInCanvas = (code: string, lang: string) => {
-    const lowerLang = lang.toLowerCase();
-    if (lowerLang === 'css') {
-      setCodeProject((p) => ({ ...p, css: code, updatedAt: Date.now() }));
-    } else if (lowerLang === 'js' || lowerLang === 'javascript') {
-      setCodeProject((p) => ({ ...p, js: code, updatedAt: Date.now() }));
-    } else {
-      setCodeProject((p) => ({ ...p, html: code, updatedAt: Date.now() }));
-    }
+  const handleExportChatMarkdown = () => {
+    const lines = [
+      `# ${activeConv.title}`,
+      `_Exported from AuraMind (${twin.name}) on ${new Date().toLocaleString()}_`,
+      '',
+      ...activeConv.messages.map((m) => {
+        const speaker = m.role === 'user' ? 'You' : twin.name;
+        return `### ${speaker}\n\n${m.content}\n`;
+      }),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${activeConv.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'auramind-chat'}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleOpenCodeInCanvas = (blocks: { html?: string; css?: string; js?: string }) => {
+    setCodeProject((p) => ({
+      ...p,
+      html: blocks.html ?? p.html,
+      css: blocks.css ?? p.css,
+      js: blocks.js ?? p.js,
+      updatedAt: Date.now(),
+    }));
     setToolPanelTab('code');
     setToolPanelOpen(true);
   };
@@ -393,7 +439,7 @@ export function App() {
             />
           </div>
 
-          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' }}>
             <button
               type="button"
               className={`smart-chip ${selectedFolder === 'all' ? 'btn-primary' : ''}`}
@@ -411,7 +457,49 @@ export function App() {
                 {folder.name.split(' ')[0]}
               </button>
             ))}
+            <button
+              type="button"
+              className="smart-chip"
+              aria-label="Add chat folder"
+              title="Create custom folder"
+              onClick={() => setAddingFolder((s) => !s)}
+            >
+              <FolderPlus size={12} />
+            </button>
           </div>
+
+          {addingFolder && (
+            <form
+              style={{ display: 'flex', gap: 6 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const name = newFolderName.trim();
+                if (!name) return;
+                const nextFolder: ChatFolder = {
+                  id: `folder-${crypto.randomUUID().slice(0, 8)}`,
+                  name,
+                  color: '#f59e0b',
+                };
+                setFolders((prev) => [...prev, nextFolder]);
+                setSelectedFolder(nextFolder.id);
+                setNewFolderName('');
+                setAddingFolder(false);
+              }}
+            >
+              <input
+                aria-label="New folder name"
+                className="input"
+                style={{ padding: '5px 8px', fontSize: 12.5 }}
+                value={newFolderName}
+                onChange={(e) => setNewFolderName(e.target.value)}
+                placeholder="Folder name..."
+                autoFocus
+              />
+              <button type="submit" className="btn btn-sm btn-primary">
+                Add
+              </button>
+            </form>
+          )}
 
           <div className="gpt-threads-scroll">
             {filteredConversations.map((conv) => {
@@ -507,27 +595,37 @@ export function App() {
             })}
           </div>
 
-          <button
-            type="button"
-            className="gpt-sidebar-profile"
-            onClick={() => {
-              setSettingsTab('twin');
-              setSettingsOpen(true);
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-              <span style={{ fontSize: 20 }}>{twin.avatarEmoji}</span>
-              <div style={{ overflow: 'hidden' }}>
-                <div style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {twin.name} · Settings
-                </div>
-                <div style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {activeProvider.model} · {knowledgeBase.length} KB
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ justifyContent: 'center' }}
+              onClick={handleExportChatMarkdown}
+            >
+              <Download size={13} /> Export Chat (.md)
+            </button>
+            <button
+              type="button"
+              className="gpt-sidebar-profile"
+              onClick={() => {
+                setSettingsTab('twin');
+                setSettingsOpen(true);
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+                <span style={{ fontSize: 20 }}>{twin.avatarEmoji}</span>
+                <div style={{ overflow: 'hidden' }}>
+                  <div style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {twin.name} · Settings
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {activeProvider.model} · {knowledgeBase.length} KB
+                  </div>
                 </div>
               </div>
-            </div>
-            <Settings size={15} color="var(--text-secondary)" />
-          </button>
+              <Settings size={15} color="var(--text-secondary)" />
+            </button>
+          </div>
         </aside>
       )}
 
@@ -665,6 +763,7 @@ export function App() {
             documents={documents}
             twin={twin}
             language={preferences.language}
+            voiceAutoSpeak={preferences.voiceAutoSpeak}
             isStreaming={isStreaming}
             streamingText={streamingText}
             errorMessage={chatError}
@@ -712,50 +811,58 @@ export function App() {
             onStopStreaming={() => abortRef.current?.abort()}
           />
 
-          <UnifiedWorkspacePanel
-            open={toolPanelOpen}
-            activeTab={toolPanelTab}
-            onChangeTab={setToolPanelTab}
-            onClose={() => setToolPanelOpen(false)}
-            codeProject={codeProject}
-            onUpdateCodeProject={setCodeProject}
-            documents={documents}
-            onAddDocuments={(newDocs) => setDocuments((prev) => [...newDocs, ...prev])}
-            onDeleteDocument={(id) =>
-              setDocuments((prev) => prev.filter((d) => d.id !== id))
-            }
-            onAskDocsInChat={(docIds, starterPrompt) => {
-              const newId = createNewConversation('folder-docs', docIds);
-              setToolPanelOpen(false);
-              setTimeout(() => handleSendMessage(starterPrompt, newId, docIds), 0);
-            }}
-            providerSettings={providerSettings}
-            twin={twin}
-            knowledgeBase={knowledgeBase}
-            language={preferences.language}
-            complexity={preferences.complexity}
-            personality={preferences.personality}
-          />
+          <Suspense fallback={null}>
+            {toolPanelOpen && (
+              <UnifiedWorkspacePanel
+                open={toolPanelOpen}
+                activeTab={toolPanelTab}
+                onChangeTab={setToolPanelTab}
+                onClose={() => setToolPanelOpen(false)}
+                codeProject={codeProject}
+                onUpdateCodeProject={setCodeProject}
+                documents={documents}
+                onAddDocuments={(newDocs) => setDocuments((prev) => [...newDocs, ...prev])}
+                onDeleteDocument={(id) =>
+                  setDocuments((prev) => prev.filter((d) => d.id !== id))
+                }
+                onAskDocsInChat={(docIds, starterPrompt) => {
+                  const newConv = createNewConversation('folder-docs', docIds);
+                  setToolPanelOpen(false);
+                  handleSendMessage(starterPrompt, newConv, docIds);
+                }}
+                providerSettings={providerSettings}
+                twin={twin}
+                knowledgeBase={knowledgeBase}
+                language={preferences.language}
+                complexity={preferences.complexity}
+                personality={preferences.personality}
+              />
+            )}
+          </Suspense>
         </div>
       </div>
 
-      <SettingsModal
-        open={settingsOpen}
-        activeTab={settingsTab}
-        onChangeTab={setSettingsTab}
-        onClose={() => setSettingsOpen(false)}
-        twin={twin}
-        knowledgeBase={knowledgeBase}
-        providerSettings={providerSettings}
-        preferences={preferences}
-        onUpdateTwin={setTwin}
-        onSaveKnowledge={setKnowledgeBase}
-        onUpdateProviders={setProviderSettings}
-        onUpdatePreferences={setPreferences}
-        onImportBundle={handleImportBundle}
-        onResetAll={handleResetAll}
-        onTestTwinInChat={() => createNewConversation('folder-general')}
-      />
+      <Suspense fallback={null}>
+        {settingsOpen && (
+          <SettingsModal
+            open={settingsOpen}
+            activeTab={settingsTab}
+            onChangeTab={setSettingsTab}
+            onClose={() => setSettingsOpen(false)}
+            twin={twin}
+            knowledgeBase={knowledgeBase}
+            providerSettings={providerSettings}
+            preferences={preferences}
+            onUpdateTwin={setTwin}
+            onSaveKnowledge={setKnowledgeBase}
+            onUpdateProviders={setProviderSettings}
+            onUpdatePreferences={setPreferences}
+            onImportBundle={handleImportBundle}
+            onResetAll={handleResetAll}
+            onTestTwinInChat={() => createNewConversation('folder-general')}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }
