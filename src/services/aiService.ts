@@ -70,6 +70,114 @@ function findMatchingDocSnippets(query: string, docs: DocumentItem[]): string[] 
   return findings;
 }
 
+function detectConversationalReply(
+  trimmed: string,
+  twin: TwinConfig,
+  language: LanguageMode,
+): string | null {
+  const clean = trimmed
+    .toLowerCase()
+    .replace(/[!.,?~]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const isHinglishInput =
+    language === 'hinglish' ||
+    /\b(kaise|kaisa|kya|haal|bhai|yaar|tum|aap|naam|shukriya|dhanyawad|badhiya|kuch|batao)\b/i.test(
+      clean,
+    );
+
+  // Greetings: hi, hii, hello, hey, namaste, good morning, etc.
+  if (
+    /^(h+i+|h+e+l+o+|h+e+y+|hlo+|yo+|hola|namaste|namaskar|pranam|sup|wassup|what'?s up|good\s*(morning|afternoon|evening))(\s+(aura|bro|bhai|friend|there|buddy|[a-z]{2,16}))?$/i.test(
+      clean,
+    )
+  ) {
+    if (language === 'hi') {
+      return `नमस्ते! 👋 कैसे हैं आप? बताइए, आज क्या मदद कर सकता हूँ?`;
+    }
+    if (isHinglishInput) {
+      return `Hey! 👋 Badhiya, aap batao kaise ho? Aaj kis cheez mein help chahiye?`;
+    }
+    if (twin.communicationStyle === 'concise') {
+      return `Hey! 👋 What can I help you with today?`;
+    }
+    if (twin.communicationStyle === 'playful') {
+      return `Hey there! ✨ Good to see you — what are we building or exploring today?`;
+    }
+    return `Hey! 👋 Good to see you. How's your day going — what can I help you with?`;
+  }
+
+  // How are you / casual check-in
+  if (
+    /^(how are you|how r u|how are u|how'?s it going|how do you do|kaise ho|kaisa hai|kya haal hai|kya haal|sab badhiya|aur batao|kya chal raha hai)$/i.test(
+      clean,
+    )
+  ) {
+    if (language === 'hi') {
+      return `मैं बिल्कुल ठीक हूँ, पूछने के लिए शुक्रिया! 😊 आप कैसे हैं, और आज किस विषय पर काम करना है?`;
+    }
+    if (isHinglishInput) {
+      return `Main bilkul badhiya hoon, shukriya puchhne ke liye! 😊 Aap kaise ho? Batao aaj kis cheez pe kaam karein?`;
+    }
+    return `Doing great, thanks for asking! 😊 How about you — anything specific on your mind today?`;
+  }
+
+  // Identity / Who are you
+  if (
+    /^(who are you|what are you|what'?s your name|what is your name|introduce yourself|tum kaun ho|aap kaun ho|tera naam kya hai|apna naam batao)$/i.test(
+      clean,
+    )
+  ) {
+    if (language === 'hi') {
+      return `मैं **${twin.name}** हूँ — आपका पर्सनल AI असिस्टेंट। हम साथ में चैट कर सकते हैं, डॉक्यूमेंट्स समझ सकते हैं, कोड टेस्ट कर सकते हैं या मैथ्स और रिसर्च कर सकते हैं।`;
+    }
+    if (isHinglishInput) {
+      return `Main **${twin.name}** hoon, aapka personal AI assistant! Hum saath mein chat kar sakte hain, documents summarize kar sakte hain, Code Canvas mein HTML/CSS/JS test kar sakte hain, ya math aur web research kar sakte hain.`;
+    }
+    return `I'm **${twin.name}** — ${twin.tagline}. I'm here to chat, help you write or debug code, break down uploaded documents, solve math step by step, and look things up whenever you need.`;
+  }
+
+  // Thanks / positive acknowledgment
+  if (
+    /^(thanks|thank you|thank u|thx|ty|tysm|shukriya|dhanyawad|ok+|okay|cool|nice|great|awesome|perfect|got it|samajh gaya|badhiya|sahi hai)$/i.test(
+      clean,
+    )
+  ) {
+    if (language === 'hi') {
+      return `कोई बात नहीं! 😊 जब भी कोई सवाल हो या कुछ और पूछना हो, बस बता दीजिए।`;
+    }
+    if (isHinglishInput) {
+      return `Anytime! 😊 Jab bhi kuch aur puchhna ho ya kisi topic pe kaam karna ho, bas bol dena.`;
+    }
+    return `You're welcome! 😊 Let me know anytime if there's something else you'd like to jump into.`;
+  }
+
+  // Goodbye
+  if (/^(bye+|goodbye|see you|see ya|good night|gn|tc|take care|alvida|chalta hoon)$/i.test(clean)) {
+    if (language === 'hi') {
+      return `अलविदा! अपना ख्याल रखिएगा, फिर मिलते हैं। 👋`;
+    }
+    if (isHinglishInput) {
+      return `Bye! Apna khayal rakhna, jab zaroorat ho tab aa jaana. 👋`;
+    }
+    return `Take care! Catch you whenever you need a hand. 👋`;
+  }
+
+  // Help / What can you do
+  if (/^(help|what can you do|kya kar sakte ho|features)$/i.test(clean)) {
+    if (language === 'hi') {
+      return `आप मुझसे कोई भी सवाल पूछ सकते हैं! इसके अलावा आप फाइल (PDF, DOCX, कोड) अटैच कर सकते हैं, मैथ के सवाल हल करा सकते हैं, **Canvas & Tools** में लाइव कोड चला सकते हैं, या \`/wiki\`, \`/define\`, \`/weather\` से तुरंत जानकारी ले सकते हैं।`;
+    }
+    if (isHinglishInput) {
+      return `Aap mujhse normal chat kar sakte hain, PDF/DOCX/code files attach karke sawaal puchh sakte hain, step-by-step math solve kara sakte hain, **Canvas & Tools** mein live HTML/CSS/JS run kar sakte hain, ya \`/wiki\`, \`/define\`, \`/weather\` se live info nikaal sakte hain!`;
+    }
+    return `You can ask me anything directly, attach files (PDF, DOCX, CSV, code) for Q&A, solve equations or convert units inline, open **Canvas & Tools** to run live HTML/CSS/JS, or type \`/wiki\`, \`/define\`, or \`/weather\` for quick live lookups.`;
+  }
+
+  return null;
+}
+
 function buildBuiltinResponse(params: {
   prompt: string;
   twin: TwinConfig;
@@ -82,6 +190,14 @@ function buildBuiltinResponse(params: {
   const { prompt, twin, matchedEntries, attachedDocs, language, complexity, personality } = params;
   const trimmed = prompt.trim();
   const lower = trimmed.toLowerCase();
+
+  // 0. Natural human conversational replies for greetings, small talk, thanks, identity, and help
+  if (attachedDocs.length === 0 && matchedEntries.length === 0) {
+    const conversational = detectConversationalReply(trimmed, twin, language);
+    if (conversational) {
+      return conversational;
+    }
+  }
 
   const parts: string[] = [];
 
@@ -170,33 +286,30 @@ function buildBuiltinResponse(params: {
 
   // 6. General Multilingual / Mode-aware fallback
   if (parts.length === 0) {
-    const modeNote =
-      personality === 'teacher'
-        ? 'Teacher Mode'
-        : personality === 'developer'
-          ? 'Developer Mode'
-          : personality === 'researcher'
-            ? 'Researcher Mode'
-            : personality === 'writer'
-              ? 'Writer Mode'
-              : 'Balanced Mode';
+    const isHinglishCue =
+      language === 'hinglish' ||
+      /\b(kaise|kaisa|kya|kyu|kyun|bhai|yaar|batao|samjhao|chahiye|karo|krdo|mein|hai|hoon)\b/i.test(
+        lower,
+      );
 
     if (language === 'hi') {
       parts.push(
-        `नमस्ते! मैं **${twin.name}** हूँ (${modeNote}, ${complexity === 'beginner' ? 'सरल स्तर' : 'विशेषज्ञ स्तर'})।\n\nआपके प्रश्न **"${trimmed}"** के लिए सुझाव:\n- **त्वरित उत्तर:** ऑफ़लाइन बिल्ट-इन इंजन नॉलेज बेस, गणित के चरण-दर-चरण हल, कोड सहायता और अपलोड किए गए दस्तावेज़ों (PDF, DOCX, CSV, कोड) का विश्लेषण तुरंत करता है।\n- **लाइव AI मॉडल:** किसी भी खुले विषय पर विस्तृत AI जनरेशन के लिए **Settings** में Gemini, OpenAI, Anthropic या स्थानीय Ollama जोड़ें।`,
+        `मैं इसमें ज़रूर मदद करना चाहूँगा! अभी मैं ऑफ़लाइन बिल्ट-इन इंजन पर हूँ, इसलिए खुले विषयों के पूरे उत्तर के लिए आप **Settings** में अपनी Gemini या OpenAI API key जोड़ सकते हैं — या फिर \`/wiki ${trimmed}\` लिखकर तुरंत जानकारी खोज सकते हैं।`,
       );
-    } else if (language === 'hinglish') {
+    } else if (isHinglishCue) {
       parts.push(
-        `Namaste! Main **${twin.name}** hoon (${modeNote} | ${complexity === 'beginner' ? 'Beginner' : 'Expert'} Mode).\n\nAapke prompt **"${trimmed}"** ke liye quick breakdown:\n1. **Built-in Engine:** Abhi aap offline-ready local intelligence use kar rahe hain jo Knowledge Base, Document Q&A, Math solver aur Code Studio turant handle karta hai.\n2. **Next Step:** Agar aapko deep open-ended AI answers chahiye, toh **AI Engine Settings** mein jaakar apni Gemini / OpenAI / Anthropic / Ollama key connect kar sakte hain — same chat interface real-time streaming ke saath chalega!`,
+        `Achha sawaal hai! Abhi main offline built-in mode par chal raha hoon — agar aapko is topic par deep AI answer chahiye toh \`/wiki ${trimmed}\` try karein, ya **Settings -> AI Engine** mein apni Gemini / OpenAI key connect kar lein so main full conversational answers de sakoon.`,
       );
     } else {
-      const intro =
-        complexity === 'beginner'
-          ? `Here is a clear, step-by-step look at **"${trimmed}"**:`
-          : `Analysis for **"${trimmed}"** (${modeNote} / Expert):`;
+      const prefix =
+        personality === 'teacher'
+          ? `Happy to help explore **"${trimmed}"**!`
+          : personality === 'developer'
+            ? `Got it — looking at **"${trimmed}"**.`
+            : `I'd love to help with **"${trimmed}"**!`;
 
       parts.push(
-        `${intro}\n\n1. **Direct Context Check:** No matching Knowledge Base entry or attached document was found for this exact topic yet.\n2. **Built-in Capabilities Available Now:** You can attach PDF/DOCX/CSV/code files right here for Q&A, type math expressions or equations (e.g. \`2x^2 - 7x + 3 = 0\` or \`d/dx(x^3)\`), or switch to **Live Explorer** for Wikipedia, Dictionary, and Weather lookups.\n3. **Connect a Live LLM Anytime:** Add a **Google Gemini**, **OpenAI**, **Anthropic**, **OpenRouter**, or local **Ollama** endpoint in **Settings** for full generative responses with streaming.`,
+        `${prefix} Since I'm currently running in offline built-in mode without a connected LLM key, I can't generate open-ended essays on this yet. Try \`/wiki ${trimmed}\` for a quick lookup, attach a file for Q&A, or add a Gemini / OpenAI / Ollama key in **Settings** anytime.`,
       );
     }
   }
