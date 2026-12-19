@@ -123,4 +123,52 @@ describe('AuraMind Unified ChatGPT App integration', () => {
       { timeout: 4000 },
     );
   });
+
+  it('supports editing user prompts, deleting custom folders, and two-step factory reset', async () => {
+    render(<App />);
+
+    // Add and delete a custom folder
+    fireEvent.click(screen.getByRole('button', { name: /Add chat folder/i }));
+    fireEvent.change(screen.getByLabelText('New folder name'), {
+      target: { value: 'TempFolder' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('button', { name: 'TempFolder' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Delete folder TempFolder/i }));
+    expect(screen.queryByRole('button', { name: 'TempFolder' })).not.toBeInTheDocument();
+
+    // Send prompt and edit/resend it
+    fireEvent.change(screen.getByLabelText('Chat prompt input'), {
+      target: { value: 'convert 10 km to m' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+
+    await waitFor(
+      () => {
+        expect(screen.getByText(/10000 m/i)).toBeInTheDocument();
+        expect(screen.queryByText(/Generating\.\.\./i)).not.toBeInTheDocument();
+      },
+      { timeout: 4000 },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Edit message/i }));
+    fireEvent.change(screen.getByLabelText('Edit prompt text'), {
+      target: { value: 'convert 3 kg to g' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Save & Resend/i }));
+
+    await waitFor(
+      () => {
+        expect(screen.getByText(/3000 g/i)).toBeInTheDocument();
+        expect(screen.queryByText(/Generating\.\.\./i)).not.toBeInTheDocument();
+      },
+      { timeout: 4000 },
+    );
+
+    // Two-step confirmation for Factory Reset
+    fireEvent.click(screen.getByRole('button', { name: /Open Settings/i }));
+    const resetBtn = await screen.findByRole('button', { name: /Factory Reset All Local Data/i });
+    fireEvent.click(resetBtn);
+    expect(screen.getByRole('button', { name: /Click again to confirm reset/i })).toBeInTheDocument();
+  });
 });

@@ -1,18 +1,20 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { renderMarkdownSafe } from '../services/markdownService';
 
 interface MarkdownViewProps {
   content: string;
 }
 
-export function MarkdownView({ content }: MarkdownViewProps) {
+export const MarkdownView = memo(function MarkdownView({ content }: MarkdownViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const safeHtml = renderMarkdownSafe(content);
+  const safeHtml = useMemo(() => renderMarkdownSafe(content), [content]);
 
   useEffect(() => {
     const root = containerRef.current;
     if (!root) return;
     const headers = root.querySelectorAll('.code-block-header');
+    const timers: number[] = [];
+
     headers.forEach((header) => {
       if (header.querySelector('.copy-code-btn')) return;
       const btn = document.createElement('button');
@@ -25,13 +27,18 @@ export function MarkdownView({ content }: MarkdownViewProps) {
         const text = pre?.textContent ?? '';
         navigator.clipboard?.writeText(text).then(() => {
           btn.textContent = 'Copied!';
-          setTimeout(() => {
+          const timer = window.setTimeout(() => {
             btn.textContent = 'Copy code';
           }, 1400);
+          timers.push(timer);
         });
       };
       header.appendChild(btn);
     });
+
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+    };
   }, [safeHtml]);
 
   return (
@@ -41,4 +48,4 @@ export function MarkdownView({ content }: MarkdownViewProps) {
       dangerouslySetInnerHTML={{ __html: safeHtml }}
     />
   );
-}
+});

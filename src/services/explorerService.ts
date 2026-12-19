@@ -40,19 +40,40 @@ function weatherCodeToLabel(code: number): string {
   return 'Variable conditions';
 }
 
-export async function lookupWikipedia(query: string): Promise<{ data?: WikiResult; error?: string }> {
+async function fetchWithTimeout(
+  url: string,
+  externalSignal?: AbortSignal,
+  timeoutMs = 6500,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
+export async function lookupWikipedia(
+  query: string,
+  signal?: AbortSignal,
+): Promise<{ data?: WikiResult; error?: string }> {
   const clean = query.trim();
   if (!clean) return { error: 'Enter a topic to look up on Wikipedia.' };
 
   try {
     const searchUrl = `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(clean)}&limit=1&namespace=0&format=json&origin=*`;
-    const searchResp = await fetch(searchUrl);
+    const searchResp = await fetchWithTimeout(searchUrl, signal);
     if (!searchResp.ok) throw new Error(`Wikipedia search failed (${searchResp.status})`);
     const searchJson = (await searchResp.json()) as [string, string[], string[], string[]];
     const bestTitle = searchJson[1]?.[0] || clean;
 
     const summaryUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(bestTitle)}`;
-    const sumResp = await fetch(summaryUrl);
+    const sumResp = await fetchWithTimeout(summaryUrl, signal);
     if (!sumResp.ok) throw new Error(`No Wikipedia article found for "${clean}".`);
     const data = (await sumResp.json()) as {
       title: string;
@@ -84,13 +105,16 @@ export async function lookupWikipedia(query: string): Promise<{ data?: WikiResul
   }
 }
 
-export async function lookupDictionary(word: string): Promise<{ data?: DictionaryResult; error?: string }> {
+export async function lookupDictionary(
+  word: string,
+  signal?: AbortSignal,
+): Promise<{ data?: DictionaryResult; error?: string }> {
   const clean = word.trim().toLowerCase();
   if (!clean) return { error: 'Enter an English word to look up.' };
 
   try {
     const url = `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(clean)}`;
-    const resp = await fetch(url);
+    const resp = await fetchWithTimeout(url, signal);
     if (!resp.ok) {
       throw new Error(resp.status === 404 ? `Word "${clean}" not found.` : `Dictionary error (${resp.status})`);
     }
@@ -130,13 +154,16 @@ export async function lookupDictionary(word: string): Promise<{ data?: Dictionar
   }
 }
 
-export async function lookupWeather(city: string): Promise<{ data?: WeatherResult; error?: string }> {
+export async function lookupWeather(
+  city: string,
+  signal?: AbortSignal,
+): Promise<{ data?: WeatherResult; error?: string }> {
   const clean = city.trim();
   if (!clean) return { error: 'Enter a city name to check current weather.' };
 
   try {
     const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(clean)}&count=1&language=en&format=json`;
-    const geoResp = await fetch(geoUrl);
+    const geoResp = await fetchWithTimeout(geoUrl, signal);
     if (!geoResp.ok) throw new Error(`Geocoding failed (${geoResp.status})`);
     const geoJson = (await geoResp.json()) as {
       results?: Array<{ name: string; country?: string; latitude: number; longitude: number }>;
@@ -148,7 +175,7 @@ export async function lookupWeather(city: string): Promise<{ data?: WeatherResul
     }
 
     const wxUrl = `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code`;
-    const wxResp = await fetch(wxUrl);
+    const wxResp = await fetchWithTimeout(wxUrl, signal);
     if (!wxResp.ok) throw new Error(`Weather forecast failed (${wxResp.status})`);
     const wxJson = (await wxResp.json()) as {
       current?: {

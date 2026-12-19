@@ -13,9 +13,15 @@ describe('knowledgeService', () => {
     expect(matchedEntries[0].id).toBe('kb-2');
   });
 
-  it('returns empty matches for unrelated queries', () => {
+  it('returns empty matches for unrelated or generic interrogative queries', () => {
     const { matches } = retrieveKnowledgeMatches('xylophone zebra nebula', DEFAULT_KNOWLEDGE_BASE);
     expect(matches).toHaveLength(0);
+
+    const { matches: genericMatches } = retrieveKnowledgeMatches(
+      "What's the weather in Delhi?",
+      DEFAULT_KNOWLEDGE_BASE,
+    );
+    expect(genericMatches).toHaveLength(0);
   });
 
   it('builds system prompt combining Twin, mode, KB, and attached docs', () => {

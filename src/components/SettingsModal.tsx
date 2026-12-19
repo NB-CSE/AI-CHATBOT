@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Accessibility, Bot, BookOpen, Cpu, X } from 'lucide-react';
 import {
   AuraMindBundle,
@@ -49,6 +50,15 @@ export function SettingsModal({
   onResetAll,
   onTestTwinInChat,
 }: SettingsModalProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const tabs: Array<{ id: SettingsModalTab; label: string; icon: React.ReactNode }> = [

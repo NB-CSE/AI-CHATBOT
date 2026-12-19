@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Cpu,
@@ -49,7 +49,14 @@ export function SettingsView({
     latencyMs: number;
   } | null>(null);
   const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!confirmReset) return;
+    const t = window.setTimeout(() => setConfirmReset(false), 5000);
+    return () => window.clearTimeout(t);
+  }, [confirmReset]);
 
   const activeId = providerSettings.activeProvider;
   const activeEntry = providerSettings.providers[activeId];
@@ -332,8 +339,20 @@ export function SettingsView({
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: -4 }}>
               API keys and workspace data remain strictly inside your browser’s <code>localStorage</code> and are sent only to the provider you explicitly select.
             </p>
-            <button type="button" className="btn btn-danger" onClick={onResetAll}>
-              <RotateCcw size={15} /> Factory Reset All Local Data
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => {
+                if (!confirmReset) {
+                  setConfirmReset(true);
+                  return;
+                }
+                setConfirmReset(false);
+                onResetAll();
+              }}
+            >
+              <RotateCcw size={15} />{' '}
+              {confirmReset ? 'Click again to confirm reset' : 'Factory Reset All Local Data'}
             </button>
           </div>
         </div>

@@ -8,12 +8,60 @@ import {
   TwinConfig,
 } from '../types/auramind';
 
+const KB_STOPWORDS = new Set([
+  'the',
+  'what',
+  'when',
+  'where',
+  'which',
+  'who',
+  'whom',
+  'why',
+  'how',
+  'are',
+  'was',
+  'were',
+  'will',
+  'would',
+  'can',
+  'could',
+  'should',
+  'for',
+  'and',
+  'but',
+  'nor',
+  'with',
+  'from',
+  'this',
+  'that',
+  'these',
+  'those',
+  'into',
+  'about',
+  'your',
+  'you',
+  'our',
+  'their',
+  'have',
+  'has',
+  'had',
+  'not',
+  'best',
+  'more',
+  'most',
+  'use',
+  'using',
+  'between',
+  'does',
+  'did',
+]);
+
 function tokenize(text: string): string[] {
   return text
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
     .split(/\s+/)
-    .filter((w) => w.length > 2);
+    .filter((w) => w.length > 2 && !KB_STOPWORDS.has(w));
 }
 
 /**
@@ -38,25 +86,23 @@ export function retrieveKnowledgeMatches(
 
       for (const kw of entry.keywords) {
         const cleanKw = kw.trim().toLowerCase();
-        if (!cleanKw) continue;
-        if (lowerQuery.includes(cleanKw)) {
+        if (!cleanKw || KB_STOPWORDS.has(cleanKw)) continue;
+        if (cleanKw.includes(' ') ? lowerQuery.includes(cleanKw) : queryTokens.has(cleanKw)) {
           score += 4;
-        } else if (queryTokens.has(cleanKw)) {
-          score += 3;
         }
       }
 
-      const topicTokens = tokenize(entry.topic);
+      const topicTokens = new Set(tokenize(entry.topic));
       for (const t of topicTokens) {
         if (queryTokens.has(t)) score += 2.5;
       }
 
-      const questionTokens = tokenize(entry.question);
+      const questionTokens = new Set(tokenize(entry.question));
       for (const t of questionTokens) {
         if (queryTokens.has(t)) score += 1.5;
       }
 
-      const responseTokens = tokenize(entry.response);
+      const responseTokens = new Set(tokenize(entry.response));
       for (const t of responseTokens) {
         if (queryTokens.has(t)) score += 0.5;
       }

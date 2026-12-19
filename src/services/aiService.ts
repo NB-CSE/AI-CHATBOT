@@ -70,10 +70,24 @@ function findMatchingDocSnippets(query: string, docs: DocumentItem[]): string[] 
   return findings;
 }
 
+function isHinglishText(text: string, language: LanguageMode): boolean {
+  return (
+    language === 'hinglish' ||
+    /\b(kaise|kaisa|kaisi|kya|haal|bhai|yaar|dost|tum|aap|naam|shukriya|dhanyawad|badhiya|theek|kuch|batao|samjhao|chahiye|karo|krdo|mein|hai|hoon|mausam|tarikh|sunao|chal|raha|mujhe|roadmap)\b/i.test(
+      text,
+    )
+  );
+}
+
+function pickByTurn(options: string[], turnCount: number): string {
+  return options[turnCount % options.length] ?? options[0];
+}
+
 function detectConversationalReply(
   trimmed: string,
   twin: TwinConfig,
   language: LanguageMode,
+  turnCount: number,
 ): string | null {
   const clean = trimmed
     .toLowerCase()
@@ -81,23 +95,38 @@ function detectConversationalReply(
     .replace(/\s+/g, ' ')
     .trim();
 
-  const isHinglishInput =
-    language === 'hinglish' ||
-    /\b(kaise|kaisa|kya|haal|bhai|yaar|tum|aap|naam|shukriya|dhanyawad|badhiya|kuch|batao)\b/i.test(
-      clean,
-    );
+  if (!clean) return null;
+  const hinglish = isHinglishText(clean, language);
+  const name = twin.name || 'Aura';
 
   // Greetings: hi, hii, hello, hey, namaste, good morning, etc.
   if (
-    /^(h+i+|h+e+l+o+|h+e+y+|hlo+|yo+|hola|namaste|namaskar|pranam|sup|wassup|what'?s up|good\s*(morning|afternoon|evening))(\s+(aura|bro|bhai|friend|there|buddy|[a-z]{2,16}))?$/i.test(
+    /^(h+i+|h+e+l+o+|h+e+y+|hlo+|yo+|hola|namaste|namaskar|pranam|salaam|salam|sup|wassup|what'?s up|good\s*(morning|afternoon|evening|night))(\s+(aura|bro|bhai|yaar|dost|friend|there|buddy|[a-z]{2,16}))?$/i.test(
       clean,
     )
   ) {
-    if (language === 'hi') {
-      return `नमस्ते! 👋 कैसे हैं आप? बताइए, आज क्या मदद कर सकता हूँ?`;
+    if (clean.startsWith('good night') || clean === 'gn') {
+      if (language === 'hi') return `शुभ रात्रि! आराम कीजिए, कल फिर बात करते हैं। 🌙`;
+      if (hinglish) return `Good night! Aaram karo, kal milte hain. 🌙`;
+      return `Good night! Get some good rest and catch you tomorrow.`;
     }
-    if (isHinglishInput) {
-      return `Hey! 👋 Badhiya, aap batao kaise ho? Aaj kis cheez mein help chahiye?`;
+    if (language === 'hi') {
+      return pickByTurn(
+        [
+          `नमस्ते! 👋 कैसे हैं आप? बताइए, आज किस चीज़ में मदद कर सकता हूँ?`,
+          `नमस्ते! सब बढ़िया? आज हम किस विषय पर काम करें?`,
+        ],
+        turnCount,
+      );
+    }
+    if (hinglish) {
+      return pickByTurn(
+        [
+          `Hey! 👋 Badhiya, aap batao kaise ho? Aaj kis cheez mein help chahiye?`,
+          `Hello! Sab badhiya chal raha hai — batao aaj kya banana ya samajhna hai?`,
+        ],
+        turnCount,
+      );
     }
     if (twin.communicationStyle === 'concise') {
       return `Hey! 👋 What can I help you with today?`;
@@ -105,60 +134,141 @@ function detectConversationalReply(
     if (twin.communicationStyle === 'playful') {
       return `Hey there! ✨ Good to see you — what are we building or exploring today?`;
     }
-    return `Hey! 👋 Good to see you. How's your day going — what can I help you with?`;
+    return pickByTurn(
+      [
+        `Hey! 👋 Good to see you. How's your day going — what can I help you with?`,
+        `Hello! Nice to hear from you — what are we working on today?`,
+      ],
+      turnCount,
+    );
   }
 
   // How are you / casual check-in
   if (
-    /^(how are you|how r u|how are u|how'?s it going|how do you do|kaise ho|kaisa hai|kya haal hai|kya haal|sab badhiya|aur batao|kya chal raha hai)$/i.test(
+    /^(how are you|how r u|how are u|how'?s it going|how do you do|how have you been|kaise ho|kaisa hai|kaisi ho|kya haal hai|kya haal|sab badhiya|aur batao|kya chal raha hai|all good|i'?m (good|fine|great)|main (theek|badhiya) hoon)(\s+(bhai|yaar|bro|aura))?$/i.test(
       clean,
     )
   ) {
     if (language === 'hi') {
       return `मैं बिल्कुल ठीक हूँ, पूछने के लिए शुक्रिया! 😊 आप कैसे हैं, और आज किस विषय पर काम करना है?`;
     }
-    if (isHinglishInput) {
-      return `Main bilkul badhiya hoon, shukriya puchhne ke liye! 😊 Aap kaise ho? Batao aaj kis cheez pe kaam karein?`;
+    if (hinglish) {
+      return pickByTurn(
+        [
+          `Main bilkul badhiya hoon, shukriya puchhne ke liye! 😊 Aap kaise ho? Batao aaj kis cheez pe kaam karein?`,
+          `Sab mast chal raha hai! Aap batao, aaj koi coding, study ya quick sawaal hai?`,
+        ],
+        turnCount,
+      );
     }
-    return `Doing great, thanks for asking! 😊 How about you — anything specific on your mind today?`;
+    return pickByTurn(
+      [
+        `Doing great, thanks for asking! 😊 How about you — anything specific on your mind today?`,
+        `All good on my end! Ready whenever you are — what would you like to dive into?`,
+      ],
+      turnCount,
+    );
   }
 
-  // Identity / Who are you
+  // Current Date & Time
   if (
-    /^(who are you|what are you|what'?s your name|what is your name|introduce yourself|tum kaun ho|aap kaun ho|tera naam kya hai|apna naam batao)$/i.test(
+    /^(what time is it|current time|time now|what'?s the time|today'?s date|what date is it|what day is it|aaj kya date hai|aaj kaunsi tarikh hai|kya time hua hai)$/i.test(
+      clean,
+    )
+  ) {
+    const now = new Date();
+    const formatted = now.toLocaleString(language === 'hi' ? 'hi-IN' : 'en-IN', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    if (language === 'hi') return `अभी आपके सिस्टम के अनुसार **${formatted}** हो रहे हैं।`;
+    if (hinglish) return `Abhi aapke device ke hisaab se **${formatted}** ho rahe hain.`;
+    return `Right now it's **${formatted}** (your local device time).`;
+  }
+
+  // Jokes / Motivation / Light conversation
+  if (
+    /^(tell me a joke|make me laugh|say something funny|joke|ek joke sunao|koi joke sunao|bore ho raha hoon|i'?m bored)$/i.test(
       clean,
     )
   ) {
     if (language === 'hi') {
-      return `मैं **${twin.name}** हूँ — आपका पर्सनल AI असिस्टेंट। हम साथ में चैट कर सकते हैं, डॉक्यूमेंट्स समझ सकते हैं, कोड टेस्ट कर सकते हैं या मैथ्स और रिसर्च कर सकते हैं।`;
+      return pickByTurn(
+        [
+          `प्रोग्रामर अपनी पत्नी से: "जाकर दुकान से एक ब्रेड ले आओ, और अगर अंडे मिलें तो 6 ले आना।" वह 6 ब्रेड लेकर वापस आया क्योंकि अंडे मिल गए थे! 😄`,
+          `CSS डेवलपर को डिनर पसंद क्यों नहीं आया? क्योंकि टेबल का अलाइनमेंट ठीक नहीं बैठ रहा था! 😄`,
+        ],
+        turnCount,
+      );
     }
-    if (isHinglishInput) {
-      return `Main **${twin.name}** hoon, aapka personal AI assistant! Hum saath mein chat kar sakte hain, documents summarize kar sakte hain, Code Canvas mein HTML/CSS/JS test kar sakte hain, ya math aur web research kar sakte hain.`;
+    if (hinglish) {
+      return pickByTurn(
+        [
+          `Ek developer ne coffee pi aur kaha: "Bina semicolon ke toh subah bhi compile nahi hoti!" 😄 Aur batao, koi coding topic ya puzzle try karein?`,
+          `Programmer se kisi ne puchha: "Duniya ki sabse badi jhoot kya hai?" Usne kaha: "Ye bug bas 2 minute mein fix ho jaega!" 😄`,
+        ],
+        turnCount,
+      );
     }
-    return `I'm **${twin.name}** — ${twin.tagline}. I'm here to chat, help you write or debug code, break down uploaded documents, solve math step by step, and look things up whenever you need.`;
+    return pickByTurn(
+      [
+        `Why do programmers prefer dark mode? Because light attracts bugs! 😄 Want another one, or should we build something cool?`,
+        `A SQL query walks into a bar, sees two tables, and asks: "Mind if I join you?" 😄`,
+      ],
+      turnCount,
+    );
+  }
+
+  if (/^(motivate me|need motivation|give me a quote|inspire me|quote of the day)$/i.test(clean)) {
+    if (language === 'hi') {
+      return `छोटे लेकिन लगातार कदम ही बड़े बदलाव लाते हैं। आज बस एक काम पूरा कीजिए — वही आत्मविश्वास कल की रफ़्तार बनेगा। ✨`;
+    }
+    if (hinglish) {
+      return `Consistency perfection se zyada powerful hoti hai. Aaj bas 25 minute pure focus se ek chhota goal complete karo — momentum apne aap banega! ✨`;
+    }
+    return `"Small consistent steps beat occasional bursts of perfection." Pick one meaningful task for the next 25 minutes and start — momentum follows action. ✨`;
+  }
+
+  // Identity / Realness check
+  if (
+    /^(who are you|what are you|what'?s your name|what is your name|introduce yourself|are you human|are you real|are you fake|who made you|tum kaun ho|aap kaun ho|tera naam kya hai|apna naam batao)$/i.test(
+      clean,
+    )
+  ) {
+    if (language === 'hi') {
+      return `मैं **${name}** हूँ — आपका AI असिस्टेंट। मैं इंसान नहीं बल्कि एक स्मार्ट असिस्टेंट हूँ जो बातचीत, पढ़ाई, कोडिंग, गणित और डॉक्यूमेंट समझने में आपकी मदद कर सकता है।`;
+    }
+    if (hinglish) {
+      return `Main **${name}** hoon, aapka AI assistant! Insaan toh nahi hoon, par natural conversation, study plans, coding test karne, math solve karne aur live info dhoondhne mein aapki poori help kar sakta hoon.`;
+    }
+    return `I'm **${name}** — ${twin.tagline}. I'm an AI assistant here to chat naturally, help debug or build code, break down uploaded documents, solve math step by step, and fetch live knowledge whenever you ask.`;
   }
 
   // Thanks / positive acknowledgment
   if (
-    /^(thanks|thank you|thank u|thx|ty|tysm|shukriya|dhanyawad|ok+|okay|cool|nice|great|awesome|perfect|got it|samajh gaya|badhiya|sahi hai)$/i.test(
+    /^(thanks|thank you|thank u|thx|ty|tysm|shukriya|dhanyawad|ok+|okay|hmm+|cool|nice|great|awesome|perfect|got it|samajh gaya|badhiya|sahi hai|mast|superb|good job|love this|you'?re smart)(\s+(bro|bhai|aura|yaar))?$/i.test(
       clean,
     )
   ) {
     if (language === 'hi') {
-      return `कोई बात नहीं! 😊 जब भी कोई सवाल हो या कुछ और पूछना हो, बस बता दीजिए।`;
+      return `कोई बात नहीं! 😊 जब भी कोई सवाल हो या कुछ नया बनाना हो, बस बता दीजिए।`;
     }
-    if (isHinglishInput) {
+    if (hinglish) {
       return `Anytime! 😊 Jab bhi kuch aur puchhna ho ya kisi topic pe kaam karna ho, bas bol dena.`;
     }
-    return `You're welcome! 😊 Let me know anytime if there's something else you'd like to jump into.`;
+    return `You're welcome! 😊 Let me know anytime if there's something else you'd like to explore.`;
   }
 
   // Goodbye
-  if (/^(bye+|goodbye|see you|see ya|good night|gn|tc|take care|alvida|chalta hoon)$/i.test(clean)) {
+  if (/^(bye+|goodbye|see you|see ya|tc|take care|alvida|chalta hoon)$/i.test(clean)) {
     if (language === 'hi') {
       return `अलविदा! अपना ख्याल रखिएगा, फिर मिलते हैं। 👋`;
     }
-    if (isHinglishInput) {
+    if (hinglish) {
       return `Bye! Apna khayal rakhna, jab zaroorat ho tab aa jaana. 👋`;
     }
     return `Take care! Catch you whenever you need a hand. 👋`;
@@ -167,12 +277,163 @@ function detectConversationalReply(
   // Help / What can you do
   if (/^(help|what can you do|kya kar sakte ho|features)$/i.test(clean)) {
     if (language === 'hi') {
-      return `आप मुझसे कोई भी सवाल पूछ सकते हैं! इसके अलावा आप फाइल (PDF, DOCX, कोड) अटैच कर सकते हैं, मैथ के सवाल हल करा सकते हैं, **Canvas & Tools** में लाइव कोड चला सकते हैं, या \`/wiki\`, \`/define\`, \`/weather\` से तुरंत जानकारी ले सकते हैं।`;
+      return `आप मुझसे कोई भी सामान्य सवाल पूछ सकते हैं, फ़ाइलें (PDF, DOCX, कोड) अटैच कर सकते हैं, गणित हल करा सकते हैं, **Canvas & Tools** में लाइव HTML/CSS/JS चला सकते हैं, या किसी भी शहर का मौसम और विकिपीडिया जानकारी सीधे पूछ सकते हैं।`;
     }
-    if (isHinglishInput) {
-      return `Aap mujhse normal chat kar sakte hain, PDF/DOCX/code files attach karke sawaal puchh sakte hain, step-by-step math solve kara sakte hain, **Canvas & Tools** mein live HTML/CSS/JS run kar sakte hain, ya \`/wiki\`, \`/define\`, \`/weather\` se live info nikaal sakte hain!`;
+    if (hinglish) {
+      return `Aap mujhse normal baat kar sakte hain, koi concept ya city weather directly puchh sakte hain, PDF/DOCX/code files attach karke Q&A kar sakte hain, math solve kara sakte hain, ya **Canvas & Tools** mein live HTML/CSS/JS chala sakte hain!`;
     }
-    return `You can ask me anything directly, attach files (PDF, DOCX, CSV, code) for Q&A, solve equations or convert units inline, open **Canvas & Tools** to run live HTML/CSS/JS, or type \`/wiki\`, \`/define\`, or \`/weather\` for quick live lookups.`;
+    return `You can chat with me naturally, ask questions about concepts, weather, or word meanings directly, attach files (PDF, DOCX, CSV, code) for Q&A, solve math equations inline, or open **Canvas & Tools** to run live HTML/CSS/JS.`;
+  }
+
+  return null;
+}
+
+function buildCuratedTopicResponse(params: {
+  trimmed: string;
+  twin: TwinConfig;
+  language: LanguageMode;
+  complexity: ComplexityMode;
+}): string | null {
+  const { trimmed, twin, language, complexity } = params;
+  const lower = trimmed.toLowerCase();
+  const hinglish = isHinglishText(lower, language);
+
+  // 1. DSA / Web Development / Study Roadmap
+  if (/\b(roadmap|study plan|dsa|web development|coding plan|interview prep)\b/i.test(lower)) {
+    if (language === 'hi') {
+      return `### 4-सप्ताह का प्रैक्टिकल DSA और Web Dev रोडमैप\n- **सप्ताह 1:** HTML, CSS Flexbox/Grid + JavaScript बेसिक्स (Arrays, Loops, Functions)। रोज़ 2 आसान समस्याएँ हल करें।\n- **सप्ताह 2:** DOM Manipulation, Async/Await, Fetch API + Linked List और Stack/Queue।\n- **सप्ताह 3:** React Components, Hooks, State + Recursion और Binary Search।\n- **सप्ताह 4:** 1 छोटा पोर्टफोलियो प्रोजेक्ट लाइव डिप्लॉय करें और Trees/Hashing के 15 सवाल दोहराएं।\n\nअगर चाहें तो मैं रोज़ का 2-घंटे का टाइमटेबल भी बना दूँ!`;
+    }
+    if (hinglish) {
+      return `### Practical 4-Week DSA & Web Dev Roadmap\n- **Week 1 (Foundations):** HTML5, CSS Flexbox/Grid aur JS fundamentals (\`map\`, \`filter\`, closures) + Arrays & Strings ke 15 basic questions.\n- **Week 2 (Interactive Frontend + Core DS):** DOM, Fetch API, \`async/await\` + Two Pointers, Sliding Window aur Hashing practice.\n- **Week 3 (React + Logic Building):** React Components, State/Props, Hooks + Recursion, Stack/Queue aur Binary Search.\n- **Week 4 (Build & Deploy):** 1 real mini-project GitHub Pages par deploy karo + daily 2 Trees/DP revision problems.\n\n**Daily Tip:** 45 min DSA + 60 min building — passive video tutorials kam aur code zyada likho!`;
+    }
+    return `### Practical 4-Week DSA & Web Development Roadmap\n- **Week 1:** Core HTML/CSS + JavaScript/TypeScript fundamentals alongside Arrays, Hashing, and Two Pointers.\n- **Week 2:** Async APIs, React state & hooks alongside Stacks, Queues, and Sliding Window.\n- **Week 3:** Component architecture & testing alongside Recursion, Trees, and Binary Search.\n- **Week 4:** Build and deploy one polished portfolio project and review 20 mixed interview problems.\n\nWant me to tailor this to your daily available hours?`;
+  }
+
+  // 2. Artificial Intelligence Overview (supports Hindi & English starter card)
+  if (
+    lower.includes('artificial intelligence') ||
+    lower.includes('कृत्रिम बुद्धिमत्ता') ||
+    /\bwhat is ai\b|\bai kya hai\b|\bexplain ai\b|\bmachine learning\b/i.test(lower)
+  ) {
+    if (language === 'hi' || /कृत्रिम बुद्धिमत्ता/.test(trimmed)) {
+      return `### कृत्रिम बुद्धिमत्ता (Artificial Intelligence) क्या है?\n**AI** ऐसी तकनीक है जिससे कंप्यूटर और सॉफ्टवेयर इंसानों की तरह सोचना, सीखना और निर्णय लेना सीखते हैं।\n\n**यह छात्रों की मदद कैसे करती है?**\n- **कठिन विषय सरल बनाना:** कोई भी लंबा अध्याय आसान उदाहरणों में समझ सकते हैं।\n- **कोडिंग और गणित:** स्टेप-बाय-स्टेप समाधान और कोड डिबगिंग में तुरंत मदद मिलती है।\n- **नोट्स और प्रैक्टिस:** अपने नोट्स या PDF अपलोड करके तुरंत मुख्य बिंदु और सारांश निकाल सकते हैं।\n- **समय की बचत:** रिवीज़न प्लान, क्विज़ और रिसर्च तेज़ हो जाती है।\n\nबस ध्यान रखें कि AI को **सीखने के साथी** की तरह इस्तेमाल करें — जवाब समझने पर ध्यान दें, सिर्फ़ कॉपी करने पर नहीं!`;
+    }
+    if (hinglish) {
+      return `### Artificial Intelligence (AI) Kya Hai?\nAI ek technology hai jo machines ko patterns seekhne, language samajhne aur smart decisions lene ki ability deti hai.\n\n- **Students ke liye fayde:** Mushkil topics simple analogies mein samajhna, code errors debug karna, PDF notes summarize karna, aur practice quizzes banana.\n- **Examples:** Voice assistants, code copilots, recommendation systems, aur chatbots.\n\nAap **Beginner** ya **Expert** mode upar se switch karke apna pasandida depth bhi choose kar sakte hain!`;
+    }
+    return complexity === 'beginner'
+      ? `### What is Artificial Intelligence?\nArtificial Intelligence (AI) is software trained to recognize patterns, understand language, and solve tasks that normally need human reasoning.\n\n- **How it helps learners:** Breaks down tough concepts step by step, summarizes notes, helps debug code, and speeds up research.\n- **Everyday examples:** Search engines, voice assistants, translation tools, and coding copilots.`
+      : `### Artificial Intelligence — Technical Overview\nModern AI spans statistical machine learning, deep neural networks, and transformer-based foundation models trained via self-supervised next-token prediction and alignment.\n\n- **Key paradigms:** Supervised learning, representation learning, RAG (Retrieval-Augmented Generation), and tool-augmented agents.`;
+  }
+
+  // 3. Creative / YouTube Script / Writing Assistant
+  if (/\b(youtube|reel|script|email|cover letter|caption|blog)\b/i.test(lower)) {
+    if (lower.includes('youtube') || lower.includes('script')) {
+      return `### 60-Second YouTube Intro Script (High Retention)\n\n- **[0:00–0:08 · Hook]:** *"Still spending 3 hours rewriting notes, debugging tiny bugs, or staring at a blank screen? What if your workflow had an AI co-pilot working in seconds?"*\n- **[0:08–0:25 · Relatable Problem]:** *"Most people use AI just to ask basic questions — and end up copying generic paragraphs. That misses 90% of its actual power."*\n- **[0:25–0:48 · Value Promise]:** *"In the next few minutes, I'll show you three practical ways AI assistants actually save hours every day: breaking down messy PDFs, debugging real code live, and turning rough ideas into structured plans."*\n- **[0:48–0:60 · Call to Action]:** *"Stick around till the end for the prompt workflow I use daily — hit subscribe if you want smarter tools without the hype. Let's jump right in!"*\n\nWant me to rewrite this in Hinglish, Hindi, or a calmer documentary tone?`;
+    }
+    if (lower.includes('email')) {
+      return `### Clean Professional Email Draft\n**Subject:** Quick Update & Next Steps on [Project/Topic]\n\nHi [Name],\n\nHope you're doing well. I wanted to share a quick update on **[Topic]** and outline the next steps so we stay aligned:\n\n- **Completed:** [Key milestone or item finished]\n- **Next up:** [Upcoming action & target date]\n- **Need from you:** [Any quick approval or input]\n\nLet me know if you'd like to adjust anything or hop on a brief call.\n\nBest regards,  \n[Your Name]`;
+    }
+  }
+
+  // 4. Programming / Code Guidance (async/await, recursion, SQL, React, CSS)
+  if (
+    /\b(async|await|promise|typescript|code|python|javascript|html|css|sql|react|recursion|debug|function)\b/i.test(
+      lower,
+    )
+  ) {
+    if (lower.includes('async') || lower.includes('await') || lower.includes('typescript')) {
+      return `### Common \`async/await\` Pitfalls in TypeScript (and Clean Fixes)\n\n1. **Forgetting \`response.ok\` on \`fetch\`:** \`fetch()\` only rejects on network failures — HTTP 404/500 still resolves!\n2. **Sequential instead of parallel \`await\`:** Running independent requests one-by-one wastes latency when \`Promise.all\` works.\n3. **Swallowing \`AbortError\` or typing \`catch (err)\` unsafely:** Narrow errors cleanly as \`unknown\`.\n\n\`\`\`ts\nexport async function loadDashboard(signal?: AbortSignal) {\n  try {\n    const [userRes, statsRes] = await Promise.all([\n      fetch('/api/user', { signal }),\n      fetch('/api/stats', { signal }),\n    ]);\n\n    if (!userRes.ok || !statsRes.ok) {\n      throw new Error(\`HTTP error: \${userRes.status} / \${statsRes.status}\`);\n    }\n\n    return {\n      user: (await userRes.json()) as { name: string },\n      stats: (await statsRes.json()) as { count: number },\n    };\n  } catch (err: unknown) {\n    if (err instanceof Error && err.name === 'AbortError') return null;\n    throw err instanceof Error ? err : new Error('Unexpected fetch failure');\n  }\n}\n\`\`\`\nTip: Click **Canvas & Tools** to test live JS snippets right in the sandbox.`;
+    }
+    if (lower.includes('recursion')) {
+      return complexity === 'beginner'
+        ? `### Understanding Recursion Simply\nThink of recursion like opening nested Russian dolls: each doll opens a smaller one until you reach the tiniest doll (the **base case**), then you close them back up!\n\n\`\`\`python\ndef countdown(n):\n    if n <= 0:          # Base case: stops recursion\n        print("Done!")\n        return\n    print(n)\n    countdown(n - 1)    # Recursive step\n\ncountdown(3)\n\`\`\``
+        : `### Recursion — Call Stack & Complexity\nA recursive function divides a problem into smaller self-similar subproblems until reaching a terminating base case ($O(d)$ stack space for recursion depth $d$).\n\n\`\`\`python\ndef factorial(n: int) -> int:\n    if n < 0:\n        raise ValueError("n must be non-negative")\n    return 1 if n <= 1 else n * factorial(n - 1)\n\`\`\``;
+    }
+    if (lower.includes('sql')) {
+      return `### SQL Query Pattern\n\`\`\`sql\nSELECT u.name, COUNT(o.id) AS total_orders, COALESCE(SUM(o.amount), 0) AS total_spent\nFROM users u\nLEFT JOIN orders o ON o.user_id = u.id\nGROUP BY u.id, u.name\nORDER BY total_spent DESC;\n\`\`\`\n- Use \`LEFT JOIN\` so users with zero orders still appear.\n- Add an index on \`orders(user_id)\` for fast joins.`;
+    }
+    if (lower.includes('react')) {
+      return `### Clean React Pattern (${complexity === 'beginner' ? 'Beginner' : 'Expert'})\nKeep state minimal and derive values instead of duplicating state:\n\n\`\`\`tsx\nimport { useMemo, useState } from 'react';\n\nexport function SearchList({ items }: { items: string[] }) {\n  const [query, setQuery] = useState('');\n  const visible = useMemo(\n    () => items.filter((item) => item.toLowerCase().includes(query.trim().toLowerCase())),\n    [items, query],\n  );\n  return <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter..." />;\n}\n\`\`\``;
+    }
+    return `### ${twin.name} Coding Helper (${complexity === 'beginner' ? 'Beginner' : 'Expert'})\nHere is a clean TypeScript starter pattern addressing your prompt:\n\n\`\`\`ts\nexport async function fetchWithFallback<T>(url: string, fallback: T): Promise<T> {\n  try {\n    const response = await fetch(url);\n    if (!response.ok) throw new Error(\`HTTP \${response.status}\`);\n    return (await response.json()) as T;\n  } catch (error) {\n    console.warn('Request failed, using fallback:', error);\n    return fallback;\n  }\n}\n\`\`\`\nOpen **Canvas & Tools** anytime to prototype HTML/CSS/JS interactively.`;
+  }
+
+  return null;
+}
+
+async function tryNaturalLiveLookup(
+  trimmed: string,
+  language: LanguageMode,
+  signal?: AbortSignal,
+): Promise<{ content: string; modelUsed: string } | null> {
+  // Natural weather query (e.g. "weather in Delhi", "Delhi weather", "Delhi ka mausam")
+  const wxMatch =
+    trimmed.match(
+      /^(?:what'?s\s+the\s+|how'?s\s+the\s+|check\s+)?weather\s+(?:in|for|at|of)\s+([a-zA-Z\s,.-]{2,40})\??$/i,
+    ) ??
+    trimmed.match(/^([a-zA-Z\s.-]{2,32})\s+(?:weather|mausam|temperature)\??$/i) ??
+    trimmed.match(/^([a-zA-Z\s.-]{2,32})\s+ka\s+mausam(?:\s+kaisa\s+hai)?\??$/i);
+
+  if (wxMatch) {
+    const city = wxMatch[1].trim();
+    const res = await lookupWeather(city, signal);
+    if (res.data) {
+      const d = res.data;
+      const intro =
+        language === 'hi'
+          ? `**${d.location}** का मौजूदा मौसम:`
+          : isHinglishText(trimmed, language)
+            ? `Abhi **${d.location}** ka mausam kuch aisa hai:`
+            : `Here's the current weather in **${d.location}${d.country ? `, ${d.country}` : ''}**:`;
+      return {
+        content: `${intro}\n- **Temperature:** ${d.temperatureC}°C\n- **Condition:** ${d.condition}\n- **Wind:** ${d.windKmh} km/h${d.humidity !== undefined ? `\n- **Humidity:** ${d.humidity}%` : ''}\n\n[Source: Open-Meteo](${d.sourceUrl})`,
+        modelUsed: 'AuraMind Live Weather',
+      };
+    }
+  }
+
+  // Natural dictionary definition query
+  const dictMatch =
+    trimmed.match(/^(?:define|meaning\s+of)\s+([a-zA-Z-]{2,32})\??$/i) ??
+    trimmed.match(/^what\s+(?:does|is\s+the\s+meaning\s+of)\s+([a-zA-Z-]{2,32})(?:\s+mean)?\??$/i);
+
+  if (dictMatch) {
+    const word = dictMatch[1].trim();
+    const res = await lookupDictionary(word, signal);
+    if (res.data) {
+      const defs = res.data.meanings
+        .slice(0, 2)
+        .map(
+          (m) =>
+            `**${m.partOfSpeech}**\n${m.definitions
+              .slice(0, 2)
+              .map((d) => `- ${d.definition}${d.example ? ` _("${d.example}")_` : ''}`)
+              .join('\n')}`,
+        )
+        .join('\n\n');
+      return {
+        content: `**${res.data.word}**${res.data.phonetic ? ` (${res.data.phonetic})` : ''}\n\n${defs}\n\n[Dictionary Source](${res.data.sourceUrl})`,
+        modelUsed: 'AuraMind Dictionary',
+      };
+    }
+  }
+
+  // Natural conceptual/entity question -> Live Wikipedia summary
+  const wikiMatch =
+    trimmed.match(
+      /^(?:what\s+is|what\s+are|who\s+is|who\s+was|explain|tell\s+me\s+about|about)\s+(?:a\s+|an\s+|the\s+)?(.{2,60})\??$/i,
+    ) ?? trimmed.match(/^(.{2,50})\s+(?:kya\s+hai|kaun\s+hai)\??$/i);
+
+  if (wikiMatch) {
+    const topic = wikiMatch[1].replace(/\?+$/, '').trim();
+    const res = await lookupWikipedia(topic, signal);
+    if (res.data) {
+      return {
+        content: `### ${res.data.title}\n${res.data.description ? `_${res.data.description}_\n\n` : ''}${res.data.extract}\n\n[Read more on Wikipedia](${res.data.url})`,
+        modelUsed: 'AuraMind Live Knowledge',
+      };
+    }
   }
 
   return null;
@@ -180,20 +441,22 @@ function detectConversationalReply(
 
 function buildBuiltinResponse(params: {
   prompt: string;
+  history: ChatMessage[];
   twin: TwinConfig;
   matchedEntries: KnowledgeEntry[];
   attachedDocs: DocumentItem[];
   language: LanguageMode;
   complexity: ComplexityMode;
   personality: PersonalityMode;
-}): string {
-  const { prompt, twin, matchedEntries, attachedDocs, language, complexity, personality } = params;
+}): string | null {
+  const { prompt, history, twin, matchedEntries, attachedDocs, language, complexity, personality } =
+    params;
   const trimmed = prompt.trim();
   const lower = trimmed.toLowerCase();
 
-  // 0. Natural human conversational replies for greetings, small talk, thanks, identity, and help
+  // 0. Natural human conversational replies for greetings, small talk, jokes, time, thanks, identity, and help
   if (attachedDocs.length === 0 && matchedEntries.length === 0) {
-    const conversational = detectConversationalReply(trimmed, twin, language);
+    const conversational = detectConversationalReply(trimmed, twin, language, history.length);
     if (conversational) {
       return conversational;
     }
@@ -209,7 +472,7 @@ function buildBuiltinResponse(params: {
   });
 
   if (faqHit) {
-    parts.push(`**${twin.name} Twin FAQ Match:**\n${faqHit.answer}`);
+    parts.push(`**${twin.name} Twin FAQ:**\n${faqHit.answer}`);
   }
 
   // 2. Knowledge Base Matches
@@ -247,10 +510,7 @@ function buildBuiltinResponse(params: {
   }
 
   // 5. Math Detection
-  const cleanedMathCandidate = trimmed
-    .replace(/^(solve|calculate|compute|evaluate|find|what is)\s+/i, '')
-    .replace(/\?+$/, '')
-    .trim();
+  const cleanedMathCandidate = extractMathCandidate(trimmed);
   const looksLikeMath =
     /[0-9].*[+\-*/^=]/.test(cleanedMathCandidate) ||
     /^d\/d[a-z]\s*\(/i.test(cleanedMathCandidate) ||
@@ -259,62 +519,65 @@ function buildBuiltinResponse(params: {
   if (looksLikeMath) {
     const mathRes = solveMathProblem(cleanedMathCandidate);
     if (mathRes.kind !== 'error') {
+      const extraNote = lower.includes('quadratic formula')
+        ? `\n\n**Quadratic Formula:** $x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$ for $ax^2 + bx + c = 0$.`
+        : '';
       parts.push(
-        `### Step-by-Step Solution\n**Result:** \`${mathRes.result}\`\n\n${mathRes.steps.map((s) => `- ${s}`).join('\n')}`,
+        `### Step-by-Step Solution\n**Result:** \`${mathRes.result}\`\n\n${mathRes.steps.map((s) => `- ${s}`).join('\n')}${extraNote}`,
       );
     }
   }
 
-  // 5. Code / Programming Helper
-  if (parts.length === 0 && /\b(code|python|javascript|typescript|html|css|sql|react|recursion|async|debug|function)\b/i.test(lower)) {
-    if (lower.includes('recursion')) {
-      parts.push(
-        complexity === 'beginner'
-          ? `### Understanding Recursion Simply\nThink of recursion like opening nested Russian dolls: each doll opens a smaller one until you reach the tiniest doll (the **base case**), then you close them back up!\n\n\`\`\`python\ndef countdown(n):\n    if n <= 0:          # Base case: stops recursion\n        print("Done!")\n        return\n    print(n)\n    countdown(n - 1)    # Recursive step\n\ncountdown(3)\n\`\`\``
-          : `### Recursion — Call Stack & Complexity\nA recursive function divides a problem into smaller self-similar subproblems until reaching a terminating base case ($O(d)$ stack space for recursion depth $d$).\n\n\`\`\`python\ndef factorial(n: int) -> int:\n    if n < 0:\n        raise ValueError("n must be non-negative")\n    return 1 if n <= 1 else n * factorial(n - 1)\n\`\`\``,
-      );
-    } else if (lower.includes('sql')) {
-      parts.push(
-        `### SQL Query Pattern\n\`\`\`sql\nSELECT u.name, COUNT(o.id) AS total_orders, COALESCE(SUM(o.amount), 0) AS total_spent\nFROM users u\nLEFT JOIN orders o ON o.user_id = u.id\nGROUP BY u.id, u.name\nORDER BY total_spent DESC;\n\`\`\`\n- Use \`LEFT JOIN\` so users with zero orders still appear.\n- Add an index on \`orders(user_id)\` for fast joins.`,
-      );
-    } else {
-      parts.push(
-        `### ${twin.name} Coding Guidance (${complexity === 'beginner' ? 'Beginner' : 'Expert'} Mode)\nHere is a clean TypeScript starter pattern addressing your prompt:\n\n\`\`\`ts\nexport async function fetchWithFallback<T>(url: string, fallback: T): Promise<T> {\n  try {\n    const response = await fetch(url);\n    if (!response.ok) throw new Error(\`HTTP \${response.status}\`);\n    return (await response.json()) as T;\n  } catch (error) {\n    console.warn('Request failed, using fallback:', error);\n    return fallback;\n  }\n}\n\`\`\`\nTip: Open **Live Code Studio** in the sidebar to test HTML/CSS/JS interactively, or connect Gemini / OpenAI / Ollama in **Settings** for open-ended code synthesis.`,
-      );
-    }
-  }
-
-  // 6. General Multilingual / Mode-aware fallback
+  // 6. Curated Programming, Roadmap, AI Overview & Creative Helpers
   if (parts.length === 0) {
-    const isHinglishCue =
-      language === 'hinglish' ||
-      /\b(kaise|kaisa|kya|kyu|kyun|bhai|yaar|batao|samjhao|chahiye|karo|krdo|mein|hai|hoon)\b/i.test(
-        lower,
-      );
-
-    if (language === 'hi') {
-      parts.push(
-        `मैं इसमें ज़रूर मदद करना चाहूँगा! अभी मैं ऑफ़लाइन बिल्ट-इन इंजन पर हूँ, इसलिए खुले विषयों के पूरे उत्तर के लिए आप **Settings** में अपनी Gemini या OpenAI API key जोड़ सकते हैं — या फिर \`/wiki ${trimmed}\` लिखकर तुरंत जानकारी खोज सकते हैं।`,
-      );
-    } else if (isHinglishCue) {
-      parts.push(
-        `Achha sawaal hai! Abhi main offline built-in mode par chal raha hoon — agar aapko is topic par deep AI answer chahiye toh \`/wiki ${trimmed}\` try karein, ya **Settings -> AI Engine** mein apni Gemini / OpenAI key connect kar lein so main full conversational answers de sakoon.`,
-      );
-    } else {
-      const prefix =
-        personality === 'teacher'
-          ? `Happy to help explore **"${trimmed}"**!`
-          : personality === 'developer'
-            ? `Got it — looking at **"${trimmed}"**.`
-            : `I'd love to help with **"${trimmed}"**!`;
-
-      parts.push(
-        `${prefix} Since I'm currently running in offline built-in mode without a connected LLM key, I can't generate open-ended essays on this yet. Try \`/wiki ${trimmed}\` for a quick lookup, attach a file for Q&A, or add a Gemini / OpenAI / Ollama key in **Settings** anytime.`,
-      );
+    const curated = buildCuratedTopicResponse({ trimmed, twin, language, complexity });
+    if (curated) {
+      parts.push(curated);
     }
   }
 
-  return parts.join('\n\n');
+  if (parts.length > 0) {
+    return parts.join('\n\n');
+  }
+
+  void personality;
+  return null;
+}
+
+function extractMathCandidate(raw: string): string {
+  return raw
+    .replace(
+      /^(?:please\s+)?(?:solve|calculate|compute|evaluate|find|simplify|differentiate|derive|what\s+is)(?:\s+(?:the\s+)?(?:equation|expression|derivative\s+of))?\s+/i,
+      '',
+    )
+    .replace(
+      /\s+(?:step\s+by\s+step|with\s+steps|in\s+detail|for\s+me|and\s+(?:explain|show).*|please).*$/i,
+      '',
+    )
+    .replace(/[?.!]+$/, '')
+    .trim();
+}
+
+function buildFinalBuiltinFallback(
+  trimmed: string,
+  language: LanguageMode,
+  personality: PersonalityMode,
+): string {
+  const lower = trimmed.toLowerCase();
+  if (language === 'hi') {
+    return `मैं अभी बिल्ट-इन इंजन पर चल रहा हूँ, इसलिए **"${trimmed}"** पर विस्तार से जनरेटिव जवाब देने के लिए आप **Settings → AI Engine** में Gemini या OpenAI key जोड़ सकते हैं — या \`/wiki ${trimmed}\` से त्वरित जानकारी देख सकते हैं।`;
+  }
+  if (isHinglishText(lower, language)) {
+    return `Achha point hai! Main abhi built-in local engine par hoon — agar aapko **"${trimmed}"** par deep custom answer chahiye toh **Settings → AI Engine** mein Gemini/OpenAI key connect karein, ya \`/wiki ${trimmed}\` try karein.`;
+  }
+  const opener =
+    personality === 'teacher'
+      ? `Great question about **"${trimmed}"**!`
+      : personality === 'developer'
+        ? `Looking into **"${trimmed}"**.`
+        : `Got it — **"${trimmed}"**.`;
+
+  return `${opener} Right now I'm using the built-in engine without an external LLM key, so open-ended essays on niche topics aren't generated here. You can add a Gemini, OpenAI, OpenRouter, or local Ollama model in **Settings**, or attach a file so I can analyze it directly.`;
 }
 
 async function streamTextGradually(
@@ -605,12 +868,12 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
     let md = '';
 
     if (lowerCmd === 'wiki') {
-      const res = await lookupWikipedia(query);
+      const res = await lookupWikipedia(query, signal);
       md = res.data
         ? `### Wikipedia: ${res.data.title}\n${res.data.description ? `_${res.data.description}_\n\n` : ''}${res.data.extract}\n\n[Read full article](${res.data.url})`
         : `**Live Explorer Notice:** ${res.error ?? 'Wikipedia lookup unavailable.'}`;
     } else if (lowerCmd === 'define') {
-      const res = await lookupDictionary(query);
+      const res = await lookupDictionary(query, signal);
       if (res.data) {
         const defs = res.data.meanings
           .map(
@@ -625,7 +888,7 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
         md = `**Live Explorer Notice:** ${res.error ?? 'Dictionary lookup unavailable.'}`;
       }
     } else {
-      const res = await lookupWeather(query);
+      const res = await lookupWeather(query, signal);
       md = res.data
         ? `### Weather: ${res.data.location}${res.data.country ? `, ${res.data.country}` : ''}\n- **Temperature:** ${res.data.temperatureC}°C\n- **Condition:** ${res.data.condition}\n- **Wind:** ${res.data.windKmh} km/h${res.data.humidity !== undefined ? `\n- **Humidity:** ${res.data.humidity}%` : ''}\n\n[Source: Open-Meteo](${res.data.sourceUrl})`
         : `**Live Explorer Notice:** ${res.error ?? 'Weather lookup unavailable.'}`;
@@ -643,8 +906,9 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
   const activeEntry = providerSettings.providers[providerSettings.activeProvider];
 
   if (activeEntry.id === 'builtin') {
-    const text = buildBuiltinResponse({
+    const builtText = buildBuiltinResponse({
       prompt,
+      history,
       twin,
       matchedEntries,
       attachedDocs,
@@ -652,7 +916,31 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
       complexity,
       personality,
     });
-    const finalContent = await streamTextGradually(text, onToken, signal);
+
+    if (builtText !== null) {
+      const finalContent = await streamTextGradually(builtText, onToken, signal);
+      return {
+        content: finalContent,
+        kbMatches: matches,
+        modelUsed: 'AuraMind Built-in Engine',
+      };
+    }
+
+    const liveResult = signal?.aborted
+      ? null
+      : await tryNaturalLiveLookup(prompt.trim(), language, signal);
+
+    if (liveResult) {
+      const finalContent = await streamTextGradually(liveResult.content, onToken, signal);
+      return {
+        content: finalContent,
+        kbMatches: matches,
+        modelUsed: liveResult.modelUsed,
+      };
+    }
+
+    const fallbackText = buildFinalBuiltinFallback(prompt.trim(), language, personality);
+    const finalContent = await streamTextGradually(fallbackText, onToken, signal);
     return {
       content: finalContent,
       kbMatches: matches,

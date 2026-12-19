@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   FileText,
@@ -42,6 +42,12 @@ export function DocumentsView({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [loadingFiles, setLoadingFiles] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const validIds = new Set(documents.map((d) => d.id));
+    setSelectedIds((prev) => prev.filter((id) => validIds.has(id)));
+    setActiveDocId((prev) => (prev && validIds.has(prev) ? prev : documents[0]?.id ?? null));
+  }, [documents]);
 
   const activeDoc = documents.find((d) => d.id === activeDocId) ?? documents[0] ?? null;
 

@@ -4,6 +4,7 @@ import {
   Check,
   Code2,
   Copy,
+  Edit2,
   FileText,
   FolderOpen,
   Globe,
@@ -58,6 +59,7 @@ interface ChatViewProps {
   onOpenToolPanel: (tab: ToolPanelTab) => void;
   onOpenCodeInCanvas: (blocks: CanvasCodeBlocks) => void;
   onSendMessage: (prompt: string) => void;
+  onEditAndResendMessage?: (msgId: string, updatedContent: string) => void;
   onRegenerateMessage: (assistantMsgId: string) => void;
   onRateMessage: (msgId: string, rating: FeedbackRating) => void;
   onStopStreaming: () => void;
@@ -89,6 +91,7 @@ export function ChatView({
   onOpenToolPanel,
   onOpenCodeInCanvas,
   onSendMessage,
+  onEditAndResendMessage,
   onRegenerateMessage,
   onRateMessage,
   onStopStreaming,
@@ -102,16 +105,33 @@ export function ChatView({
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingMsgDraft, setEditingMsgDraft] = useState('');
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollEndRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
   const lastSpokenMsgIdRef = useRef<string | null>(null);
+  const wasStreamingRef = useRef(false);
 
   const attachedDocs = documents.filter((d) => activeConv.attachedDocIds.includes(d.id));
   const isFreshConversation =
     activeConv.messages.length <= 1 && activeConv.messages[0]?.role === 'assistant' && !isStreaming;
+
+  useEffect(() => {
+    setUploadNotice(null);
+    setVoiceNote(null);
+    setEditingMsgId(null);
+  }, [activeConv.id]);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 170)}px`;
+  }, [input]);
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -136,7 +156,10 @@ export function ChatView({
   }, [toolsMenuOpen]);
 
   useEffect(() => {
-    if (!voiceAutoSpeak || isStreaming || !('speechSynthesis' in window)) return;
+    const finishedTurn = wasStreamingRef.current && !isStreaming;
+    wasStreamingRef.current = isStreaming;
+    if (!finishedTurn || !voiceAutoSpeak || !('speechSynthesis' in window)) return;
+
     const latest = activeConv.messages[activeConv.messages.length - 1];
     if (
       latest &&
@@ -367,7 +390,7 @@ export function ChatView({
             </p>
 
             <div className="gpt-starter-grid">
-              {SMART_PROMPTS.slice(0, 4).map((sp) => (
+              {SMART_PROMPTS.map((sp) => (
                 <button
                   key={sp.id}
                   type="button"
@@ -388,6 +411,7 @@ export function ChatView({
         ) : (
           activeConv.messages.map((msg) => {
             if (msg.role === 'user') {
+              const isEditingThis = editingMsgId === msg.id;
               return (
                 <div key={msg.id} className="msg-row user">
                   <div className="msg-bubble-user">
@@ -400,8 +424,58 @@ export function ChatView({
                         ))}
                       </div>
                     )}
-                    <MarkdownView content={msg.content} />
+                    {isEditingThis ? (
+                      <form
+                        style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 240 }}
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const next = editingMsgDraft.trim();
+                          if (next && onEditAndResendMessage) {
+                            onEditAndResendMessage(msg.id, next);
+                          }
+                          setEditingMsgId(null);
+                        }}
+                      >
+                        <textarea
+                          aria-label="Edit prompt text"
+                          className="textarea"
+                          style={{ minHeight: 64 }}
+                          value={editingMsgDraft}
+                          onChange={(e) => setEditingMsgDraft(e.target.value)}
+                          autoFocus
+                        />
+                        <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => setEditingMsgId(null)}
+                          >
+                            Cancel
+                          </button>
+                          <button type="submit" className="btn btn-sm btn-primary">
+                            Save & Resend
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <MarkdownView content={msg.content} />
+                    )}
                   </div>
+                  {!isEditingThis && onEditAndResendMessage && !isStreaming && (
+                    <div className="msg-user-actions">
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-ghost"
+                        aria-label="Edit message"
+                        onClick={() => {
+                          setEditingMsgId(msg.id);
+                          setEditingMsgDraft(msg.content);
+                        }}
+                      >
+                        <Edit2 size={12} /> Edit
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             }
@@ -664,6 +738,7 @@ export function ChatView({
           )}
 
           <textarea
+            ref={textareaRef}
             aria-label="Chat prompt input"
             className="gpt-composer-textarea"
             rows={1}

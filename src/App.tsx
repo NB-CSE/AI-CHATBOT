@@ -95,9 +95,11 @@ export function App() {
   );
 
   const [isStreaming, setIsStreaming] = useState(false);
+  const [streamingConvId, setStreamingConvId] = useState<string | null>(null);
   const [streamingText, setStreamingText] = useState('');
   const [chatError, setChatError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const partialStreamRef = useRef('');
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -155,11 +157,36 @@ export function App() {
   ) => {
     setChatError(null);
     setIsStreaming(true);
+    setStreamingConvId(convId);
     setStreamingText('');
+    partialStreamRef.current = '';
 
     const controller = new AbortController();
     abortRef.current = controller;
     const attachedDocs = documents.filter((d) => attachedDocIds.includes(d.id));
+
+    const appendAssistantMsg = (content: string, modelUsed: string, kbMatches = [] as ChatMessage['kbMatches']) => {
+      const assistantMsg: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: 'assistant',
+        content,
+        createdAt: Date.now(),
+        kbMatches,
+        modelUsed,
+        feedback: null,
+      };
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === convId
+            ? {
+                ...c,
+                updatedAt: Date.now(),
+                messages: [...c.messages, assistantMsg],
+              }
+            : c,
+        ),
+      );
+    };
 
     try {
       const result = await streamAuraMindResponse({
@@ -173,43 +200,37 @@ export function App() {
         complexity: preferences.complexity,
         personality: preferences.personality,
         onToken: (partial) => {
+          partialStreamRef.current = partial;
           if (mountedRef.current) setStreamingText(partial);
         },
         signal: controller.signal,
       });
 
-      if (!mountedRef.current || controller.signal.aborted) return;
+      if (!mountedRef.current) return;
+      if (controller.signal.aborted) {
+        if (partialStreamRef.current.trim()) {
+          appendAssistantMsg(partialStreamRef.current.trim(), `${result.modelUsed} · Stopped`);
+        }
+        return;
+      }
 
-      const assistantMsg: ChatMessage = {
-        id: crypto.randomUUID(),
-        role: 'assistant',
-        content: result.content,
-        createdAt: Date.now(),
-        kbMatches: result.kbMatches,
-        modelUsed: result.modelUsed,
-        feedback: null,
-      };
-
-      setConversations((prev) =>
-        prev.map((c) =>
-          c.id === convId
-            ? {
-                ...c,
-                updatedAt: Date.now(),
-                messages: [...c.messages, assistantMsg],
-              }
-            : c,
-        ),
-      );
+      appendAssistantMsg(result.content, result.modelUsed, result.kbMatches);
     } catch (err) {
-      if (mountedRef.current && (err as Error).name !== 'AbortError') {
+      if (!mountedRef.current) return;
+      if ((err as Error).name === 'AbortError') {
+        if (partialStreamRef.current.trim()) {
+          appendAssistantMsg(partialStreamRef.current.trim(), `${twin.name} · Stopped`);
+        }
+      } else {
         setChatError(err instanceof Error ? err.message : 'Failed to generate AI response.');
       }
     } finally {
       if (mountedRef.current) {
         setIsStreaming(false);
+        setStreamingConvId(null);
         setStreamingText('');
       }
+      partialStreamRef.current = '';
       abortRef.current = null;
     }
   };
@@ -281,6 +302,33 @@ export function App() {
     );
   };
 
+  const handleEditAndResendMessage = (msgId: string, updatedContent: string) => {
+    const idx = activeConv.messages.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+
+    const priorHistory = activeConv.messages.slice(0, idx);
+    const updatedUserMsg: ChatMessage = {
+      ...activeConv.messages[idx],
+      content: updatedContent,
+      createdAt: Date.now(),
+    };
+    const nextMessages = [...priorHistory, updatedUserMsg];
+
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === activeConv.id
+          ? {
+              ...c,
+              messages: nextMessages,
+              updatedAt: Date.now(),
+            }
+          : c,
+      ),
+    );
+
+    void runAssistantTurn(activeConv.id, updatedContent, priorHistory, activeConv.attachedDocIds);
+  };
+
   const createNewConversation = (
     folderId = 'folder-general',
     attachDocIds: string[] = [],
@@ -324,10 +372,44 @@ export function App() {
   };
 
   const handleImportBundle = (bundle: Partial<AuraMindBundle>) => {
-    if (bundle.twin) setTwin(bundle.twin);
-    if (bundle.knowledgeBase) setKnowledgeBase(bundle.knowledgeBase);
-    if (bundle.preferences) setPreferences(bundle.preferences);
-    if (bundle.providerSettings) setProviderSettings(bundle.providerSettings);
+    if (bundle.twin) {
+      setTwin({
+        ...DEFAULT_TWIN,
+        ...bundle.twin,
+        faqs: Array.isArray(bundle.twin.faqs) ? bundle.twin.faqs : DEFAULT_TWIN.faqs,
+      });
+    }
+    if (Array.isArray(bundle.knowledgeBase)) {
+      setKnowledgeBase(bundle.knowledgeBase);
+    }
+    if (bundle.preferences) {
+      setPreferences({ ...DEFAULT_PREFERENCES, ...bundle.preferences });
+    }
+    if (bundle.providerSettings?.providers) {
+      const mergedProviders = { ...DEFAULT_PROVIDER_SETTINGS.providers };
+      for (const id of Object.keys(mergedProviders) as Array<keyof typeof mergedProviders>) {
+        if (bundle.providerSettings.providers[id]) {
+          mergedProviders[id] = {
+            ...mergedProviders[id],
+            ...bundle.providerSettings.providers[id],
+          };
+        }
+      }
+      setProviderSettings({
+        activeProvider: bundle.providerSettings.activeProvider ?? DEFAULT_PROVIDER_SETTINGS.activeProvider,
+        providers: mergedProviders,
+      });
+    }
+  };
+
+  const handleDeleteCustomFolder = (folderId: string) => {
+    setFolders((prev) => prev.filter((f) => f.id !== folderId));
+    setConversations((prev) =>
+      prev.map((c) => (c.folderId === folderId ? { ...c, folderId: 'folder-general' } : c)),
+    );
+    if (selectedFolder === folderId) {
+      setSelectedFolder('all');
+    }
   };
 
   const handleResetAll = () => {
@@ -376,6 +458,21 @@ export function App() {
   };
 
   const activeProvider = providerSettings.providers[providerSettings.activeProvider];
+  const defaultFolderIds = useMemo(() => new Set(DEFAULT_FOLDERS.map((f) => f.id)), []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        createNewConversation(selectedFolder === 'all' ? 'folder-general' : selectedFolder);
+      } else if (e.key === 'Escape' && !settingsOpen) {
+        if (mobileDrawerOpen) setMobileDrawerOpen(false);
+        else if (toolPanelOpen) setToolPanelOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedFolder, settingsOpen, mobileDrawerOpen, toolPanelOpen, conversations.length]);
 
   return (
     <div className="gpt-shell">
@@ -384,6 +481,13 @@ export function App() {
         <div className="ambient-glow glow-b" />
         <div className="dot-pattern" />
       </div>
+      {mobileDrawerOpen && (
+        <div
+          className="mobile-drawer-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobileDrawerOpen(false)}
+        />
+      )}
       {!preferences.focusMode && (
         <aside
           className={`gpt-sidebar ${!sidebarOpen ? 'collapsed' : ''} ${mobileDrawerOpen ? 'mobile-open' : ''}`}
@@ -447,16 +551,31 @@ export function App() {
             >
               All
             </button>
-            {folders.map((folder) => (
-              <button
-                key={folder.id}
-                type="button"
-                className={`smart-chip ${selectedFolder === folder.id ? 'btn-primary' : ''}`}
-                onClick={() => setSelectedFolder(folder.id)}
-              >
-                {folder.name.split(' ')[0]}
-              </button>
-            ))}
+            {folders.map((folder) => {
+              const isCustom = !defaultFolderIds.has(folder.id);
+              return (
+                <span key={folder.id} className="folder-chip-wrap">
+                  <button
+                    type="button"
+                    className={`smart-chip ${selectedFolder === folder.id ? 'btn-primary' : ''}`}
+                    onClick={() => setSelectedFolder(folder.id)}
+                  >
+                    {folder.name.split(' ')[0]}
+                  </button>
+                  {isCustom && (
+                    <button
+                      type="button"
+                      className="folder-delete-btn"
+                      aria-label={`Delete folder ${folder.name}`}
+                      title={`Delete ${folder.name}`}
+                      onClick={() => handleDeleteCustomFolder(folder.id)}
+                    >
+                      <X size={10} />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
             <button
               type="button"
               className="smart-chip"
@@ -662,10 +781,14 @@ export function App() {
               }}
               title="Configure AI Provider, Twin & Knowledge Base"
             >
+              <span
+                className={`status-dot ${activeProvider.id === 'builtin' ? 'builtin' : 'live'}`}
+                aria-hidden="true"
+              />
               <span>{twin.avatarEmoji}</span>
               <strong>{twin.name}</strong>
               <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-                · {activeProvider.id === 'builtin' ? 'Built-in v2' : activeProvider.model}
+                · {activeProvider.id === 'builtin' ? 'Built-in' : activeProvider.model}
               </span>
             </button>
 
@@ -764,8 +887,8 @@ export function App() {
             twin={twin}
             language={preferences.language}
             voiceAutoSpeak={preferences.voiceAutoSpeak}
-            isStreaming={isStreaming}
-            streamingText={streamingText}
+            isStreaming={isStreaming && streamingConvId === activeConv.id}
+            streamingText={streamingConvId === activeConv.id ? streamingText : ''}
             errorMessage={chatError}
             onChangeConversationFolder={(id, folderId) =>
               setConversations((prev) =>
@@ -793,6 +916,7 @@ export function App() {
             }}
             onOpenCodeInCanvas={handleOpenCodeInCanvas}
             onSendMessage={(prompt) => handleSendMessage(prompt)}
+            onEditAndResendMessage={handleEditAndResendMessage}
             onRegenerateMessage={handleRegenerateMessage}
             onRateMessage={(msgId, rating: FeedbackRating) =>
               setConversations((prev) =>
@@ -822,9 +946,16 @@ export function App() {
                 onUpdateCodeProject={setCodeProject}
                 documents={documents}
                 onAddDocuments={(newDocs) => setDocuments((prev) => [...newDocs, ...prev])}
-                onDeleteDocument={(id) =>
-                  setDocuments((prev) => prev.filter((d) => d.id !== id))
-                }
+                onDeleteDocument={(id) => {
+                  setDocuments((prev) => prev.filter((d) => d.id !== id));
+                  setConversations((prev) =>
+                    prev.map((c) =>
+                      c.attachedDocIds.includes(id)
+                        ? { ...c, attachedDocIds: c.attachedDocIds.filter((docId) => docId !== id) }
+                        : c,
+                    ),
+                  );
+                }}
                 onAskDocsInChat={(docIds, starterPrompt) => {
                   const newConv = createNewConversation('folder-docs', docIds);
                   setToolPanelOpen(false);

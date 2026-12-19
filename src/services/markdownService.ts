@@ -14,6 +14,11 @@ const marked = new Marked({
       const label = validLang || lang || 'code';
       return `<div class="code-block-wrap"><div class="code-block-header"><span>${label}</span></div><pre><code class="hljs language-${label}">${highlighted}</code></pre></div>`;
     },
+    link({ href, title, tokens }) {
+      const text = this.parser.parseInline(tokens);
+      const titleAttr = title ? ` title="${title.replace(/"/g, '&quot;')}"` : '';
+      return `<a href="${href}"${titleAttr} target="_blank" rel="noopener noreferrer">${text}</a>`;
+    },
   },
 });
 

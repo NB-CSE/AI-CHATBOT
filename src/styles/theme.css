@@ -211,8 +211,53 @@ a {
   position: relative;
   display: flex;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg-app);
+}
+
+.mobile-drawer-backdrop {
+  display: none;
+}
+
+.folder-chip-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.folder-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+  padding: 0;
+}
+
+.folder-delete-btn:hover {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.5);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.status-dot.builtin {
+  background: var(--accent);
+}
+
+.status-dot.live {
+  background: var(--emerald);
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
 }
 
 .gpt-sidebar {
@@ -322,6 +367,7 @@ a {
   flex-direction: column;
   min-width: 0;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -402,7 +448,7 @@ a {
 
 .gpt-starter-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   width: 100%;
   margin-top: 8px;
@@ -432,6 +478,19 @@ a {
 
 .msg-row.user {
   align-items: flex-end;
+}
+
+.msg-user-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.msg-row.user:hover .msg-user-actions,
+.msg-row.user:focus-within .msg-user-actions {
+  opacity: 1;
 }
 
 .msg-bubble-user {
@@ -1033,12 +1092,23 @@ a {
     z-index: 45;
     box-shadow: -12px 0 36px rgba(0, 0, 0, 0.45);
   }
+  .gpt-starter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .grid-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 768px) {
+  .mobile-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 6, 12, 0.62);
+    backdrop-filter: blur(3px);
+    z-index: 30;
+  }
   .gpt-sidebar {
     position: fixed;
     top: 0;
@@ -1054,6 +1124,17 @@ a {
   .gpt-sidebar.collapsed {
     display: flex;
     transform: translateX(-100%);
+  }
+  .gpt-topbar {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .gpt-topbar-left,
+  .gpt-topbar-right {
+    gap: 5px;
+  }
+  .msg-user-actions {
+    opacity: 1;
   }
   .mobile-only {
     display: inline-flex;
