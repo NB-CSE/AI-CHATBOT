@@ -109,6 +109,17 @@
   --accent-text: #047857;
 }
 
+[data-mode='study'] {
+  --accent: #38bdf8;
+  --accent-hover: #0284c7;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-text: #7dd3fc;
+}
+[data-theme='light'][data-mode='study'] {
+  --accent: #0284c7;
+  --accent-text: #0369a1;
+}
+
 [data-contrast='high'] {
   --border-subtle: rgba(255, 255, 255, 0.42);
   --border-strong: rgba(255, 255, 255, 0.78);
@@ -616,8 +627,155 @@ a {
   width: 100%;
 }
 
-.gpt-tool-option:hover {
+.gpt-tool-option:hover,
+.gpt-tool-option.active {
   background: var(--bg-hover);
+}
+
+.gpt-slash-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  max-height: 290px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 42;
+}
+
+.msg-followups-row {
+  max-width: 780px;
+  width: 100%;
+  margin: -4px auto 0;
+  padding-left: 42px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Interactive Study Flashcards & Quiz */
+.study-flashcard {
+  width: 100%;
+  min-height: 170px;
+  padding: 18px;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(145deg, var(--bg-elevated), var(--bg-surface));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  text-align: left;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.study-flashcard:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.study-flashcard.flipped {
+  background: linear-gradient(145deg, var(--accent-soft), var(--bg-elevated));
+  border-color: var(--accent);
+}
+
+.study-flashcard-text {
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.quiz-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  font-size: 13.5px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.quiz-option:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+}
+
+.quiz-option.correct {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+
+.quiz-option.wrong {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* Command Palette Modal */
+.cmd-palette-shell {
+  width: min(94vw, 600px);
+  max-height: 76vh;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cmd-palette-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cmd-palette-input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 14.5px;
+}
+
+.cmd-palette-list {
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cmd-palette-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  text-align: left;
+  font-size: 13px;
+}
+
+.cmd-palette-item.active,
+.cmd-palette-item:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-subtle);
 }
 
 /* Right Side Canvas / Tools Drawer */

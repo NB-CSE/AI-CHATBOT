@@ -2,23 +2,30 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Code2,
+  Command,
   Download,
   Edit2,
   Eye,
   FolderPlus,
+  GraduationCap,
   Menu,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Pin,
   Plus,
   Search,
   Settings,
   Sun,
+  Timer,
   Trash2,
   X,
 } from 'lucide-react';
 import { ChatView } from './components/ChatView';
 
+const CommandPaletteModal = lazy(() =>
+  import('./components/CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal })),
+);
 const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
 );
@@ -64,6 +71,9 @@ export function App() {
   const [toolPanelTab, setToolPanelTab] = useState<ToolPanelTab>('code');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsModalTab>('providers');
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [focusSeconds, setFocusSeconds] = useState(25 * 60);
+  const [focusRunning, setFocusRunning] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFolder, setSelectedFolder] = useState<string>('all');
@@ -146,7 +156,10 @@ export function App() {
           c.messages.some((m) => m.content.toLowerCase().includes(q))
         );
       })
-      .sort((a, b) => b.updatedAt - a.updatedAt);
+      .sort((a, b) => {
+        const pinDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0);
+        return pinDiff !== 0 ? pinDiff : b.updatedAt - a.updatedAt;
+      });
   }, [conversations, selectedFolder, searchQuery]);
 
   const runAssistantTurn = async (
@@ -450,29 +463,77 @@ export function App() {
       ...p,
       html: blocks.html ?? p.html,
       css: blocks.css ?? p.css,
-      js: blocks.js ?? p.js,
+      js: blocks.js ?? (blocks.html ? '' : p.js),
       updatedAt: Date.now(),
     }));
     setToolPanelTab('code');
     setToolPanelOpen(true);
   };
 
+  const handleTogglePin = (convId: string) => {
+    setConversations((prev) =>
+      prev.map((c) => (c.id === convId ? { ...c, pinned: !c.pinned } : c)),
+    );
+  };
+
+  const handleSaveReplyToBrain = (assistantMsgId: string) => {
+    const idx = activeConv.messages.findIndex((m) => m.id === assistantMsgId);
+    if (idx < 0) return;
+    const reply = activeConv.messages[idx];
+    const prevUser = [...activeConv.messages.slice(0, idx)].reverse().find((m) => m.role === 'user');
+    const questionText = prevUser?.content?.trim() || activeConv.title;
+    const rawKeywords = questionText
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length > 3)
+      .slice(0, 5);
+
+    const newEntry: KnowledgeEntry = {
+      id: `kb-${crypto.randomUUID().slice(0, 8)}`,
+      topic: activeConv.title.slice(0, 34) || 'Saved Insight',
+      question: questionText.slice(0, 140),
+      keywords: rawKeywords.length > 0 ? rawKeywords : ['saved', 'chat'],
+      response: reply.content.slice(0, 1400),
+      updatedAt: Date.now(),
+    };
+
+    setKnowledgeBase((prev) => [newEntry, ...prev]);
+  };
+
   const activeProvider = providerSettings.providers[providerSettings.activeProvider];
   const defaultFolderIds = useMemo(() => new Set(DEFAULT_FOLDERS.map((f) => f.id)), []);
 
   useEffect(() => {
+    if (!focusRunning) return;
+    const timer = window.setInterval(() => {
+      setFocusSeconds((prev) => {
+        if (prev <= 1) {
+          setFocusRunning(false);
+          return 25 * 60;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [focusRunning]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'o') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((p) => !p);
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'o') {
         e.preventDefault();
         createNewConversation(selectedFolder === 'all' ? 'folder-general' : selectedFolder);
-      } else if (e.key === 'Escape' && !settingsOpen) {
+      } else if (e.key === 'Escape' && !settingsOpen && !paletteOpen) {
         if (mobileDrawerOpen) setMobileDrawerOpen(false);
         else if (toolPanelOpen) setToolPanelOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedFolder, settingsOpen, mobileDrawerOpen, toolPanelOpen, conversations.length]);
+  }, [selectedFolder, settingsOpen, paletteOpen, mobileDrawerOpen, toolPanelOpen, conversations.length]);
 
   return (
     <div className="gpt-shell">
@@ -689,6 +750,15 @@ export function App() {
                       <div style={{ display: 'flex', gap: 2 }}>
                         <button
                           type="button"
+                          className={`btn btn-sm btn-ghost ${conv.pinned ? 'badge-accent' : ''}`}
+                          aria-label={conv.pinned ? `Unpin ${conv.title}` : `Pin ${conv.title}`}
+                          title={conv.pinned ? 'Unpin chat' : 'Pin chat'}
+                          onClick={() => handleTogglePin(conv.id)}
+                        >
+                          <Pin size={12} />
+                        </button>
+                        <button
+                          type="button"
                           className="btn btn-sm btn-ghost"
                           aria-label={`Rename ${conv.title}`}
                           onClick={() => {
@@ -836,7 +906,49 @@ export function App() {
           <div className="gpt-topbar-right">
             <button
               type="button"
-              className={`icon-btn btn-sm ${toolPanelOpen ? 'active' : ''}`}
+              className="icon-btn btn-sm"
+              aria-label="Open Command Palette"
+              title="Command Palette (Ctrl+K)"
+              onClick={() => setPaletteOpen(true)}
+            >
+              <Command size={14} /> <span>K</span>
+            </button>
+
+            <button
+              type="button"
+              className={`icon-btn btn-sm ${focusRunning ? 'active' : ''}`}
+              aria-label="Toggle focus timer"
+              title={focusRunning ? 'Pause 25-min Focus Timer' : 'Start 25-min Focus Timer'}
+              onClick={() => setFocusRunning((r) => !r)}
+            >
+              <Timer size={14} />
+              {(focusRunning || focusSeconds !== 25 * 60) && (
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}>
+                  {String(Math.floor(focusSeconds / 60)).padStart(2, '0')}:
+                  {String(focusSeconds % 60).padStart(2, '0')}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              className={`icon-btn btn-sm ${toolPanelOpen && toolPanelTab === 'study' ? 'active' : ''}`}
+              aria-label="Open Study & Quiz Studio"
+              onClick={() => {
+                if (toolPanelOpen && toolPanelTab === 'study') setToolPanelOpen(false);
+                else {
+                  setToolPanelTab('study');
+                  setToolPanelOpen(true);
+                }
+              }}
+              title="Open Study & Quiz Studio"
+            >
+              <GraduationCap size={15} /> Study
+            </button>
+
+            <button
+              type="button"
+              className={`icon-btn btn-sm ${toolPanelOpen && toolPanelTab !== 'study' ? 'active' : ''}`}
               onClick={() => setToolPanelOpen((o) => !o)}
             >
               <Code2 size={15} /> Canvas & Tools
@@ -917,6 +1029,7 @@ export function App() {
             onOpenCodeInCanvas={handleOpenCodeInCanvas}
             onSendMessage={(prompt) => handleSendMessage(prompt)}
             onEditAndResendMessage={handleEditAndResendMessage}
+            onSaveReplyToBrain={handleSaveReplyToBrain}
             onRegenerateMessage={handleRegenerateMessage}
             onRateMessage={(msgId, rating: FeedbackRating) =>
               setConversations((prev) =>
@@ -961,6 +1074,10 @@ export function App() {
                   setToolPanelOpen(false);
                   handleSendMessage(starterPrompt, newConv, docIds);
                 }}
+                onAskStudyInChat={(prompt) => {
+                  setToolPanelOpen(false);
+                  handleSendMessage(prompt);
+                }}
                 providerSettings={providerSettings}
                 twin={twin}
                 knowledgeBase={knowledgeBase}
@@ -991,6 +1108,41 @@ export function App() {
             onImportBundle={handleImportBundle}
             onResetAll={handleResetAll}
             onTestTwinInChat={() => createNewConversation('folder-general')}
+          />
+        )}
+      </Suspense>
+
+      <Suspense fallback={null}>
+        {paletteOpen && (
+          <CommandPaletteModal
+            open={paletteOpen}
+            onClose={() => setPaletteOpen(false)}
+            theme={preferences.theme}
+            focusTimerRunning={focusRunning}
+            conversations={filteredConversations}
+            onNewChat={() =>
+              createNewConversation(selectedFolder === 'all' ? 'folder-general' : selectedFolder)
+            }
+            onSelectConversation={(id) => {
+              setActiveConvId(id);
+              setMobileDrawerOpen(false);
+            }}
+            onOpenTool={(tab) => {
+              setToolPanelTab(tab);
+              setToolPanelOpen(true);
+            }}
+            onOpenSettings={() => {
+              setSettingsTab('providers');
+              setSettingsOpen(true);
+            }}
+            onToggleTheme={() =>
+              setPreferences((p) => ({
+                ...p,
+                theme: p.theme === 'dark' ? 'light' : 'dark',
+              }))
+            }
+            onToggleFocusTimer={() => setFocusRunning((r) => !r)}
+            onSendPrompt={(prompt) => handleSendMessage(prompt)}
           />
         )}
       </Suspense>

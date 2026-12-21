@@ -14,6 +14,118 @@ import { summarizeDocumentLocally } from './documentService';
 import { lookupDictionary, lookupWeather, lookupWikipedia } from './explorerService';
 import { buildAuraSystemPrompt, retrieveKnowledgeMatches } from './knowledgeService';
 import { convertUnitValue, solveMathProblem } from './mathService';
+import { buildStudyDeckFromDocument, matchStudyDeck } from './studyService';
+
+export interface SlashCommandDef {
+  command: string;
+  usage: string;
+  description: string;
+  tag: 'Study' | 'Visual' | 'Live' | 'Dev';
+}
+
+export const SLASH_COMMANDS: SlashCommandDef[] = [
+  {
+    command: '/quiz',
+    usage: '/quiz [topic]',
+    description: 'Generate an MCQ quiz (uses attached doc or DSA/React/AI/SQL)',
+    tag: 'Study',
+  },
+  {
+    command: '/flashcards',
+    usage: '/flashcards [topic]',
+    description: 'Generate revision flashcards & launch interactive flip deck',
+    tag: 'Study',
+  },
+  {
+    command: '/compare',
+    usage: '/compare React vs Next.js',
+    description: 'Side-by-side structured comparison table & decision guide',
+    tag: 'Visual',
+  },
+  {
+    command: '/diagram',
+    usage: '/diagram [system or flow]',
+    description: 'Generate a live HTML/CSS flowchart ready for Canvas',
+    tag: 'Visual',
+  },
+  {
+    command: '/review',
+    usage: '/review [code or text]',
+    description: 'Quick architecture, edge-case & clarity review checklist',
+    tag: 'Dev',
+  },
+  {
+    command: '/wiki',
+    usage: '/wiki [topic]',
+    description: 'Live Wikipedia knowledge summary with source link',
+    tag: 'Live',
+  },
+  {
+    command: '/define',
+    usage: '/define [word]',
+    description: 'Dictionary definitions, phonetics & usage examples',
+    tag: 'Live',
+  },
+  {
+    command: '/weather',
+    usage: '/weather [city]',
+    description: 'Live temperature, sky condition, humidity & wind speed',
+    tag: 'Live',
+  },
+];
+
+export interface SmartFollowUp {
+  label: string;
+  prompt: string;
+}
+
+export function getSmartFollowUps(content: string, language: LanguageMode): SmartFollowUp[] {
+  const lower = content.toLowerCase();
+
+  if (lower.includes('```')) {
+    return [
+      { label: 'Explain line by line', prompt: 'Explain the code above step by step simply.' },
+      { label: 'Common pitfalls', prompt: 'What edge cases or common mistakes should I avoid here?' },
+      {
+        label: language === 'hinglish' ? 'Hinglish summary' : 'Interactive Quiz',
+        prompt:
+          language === 'hinglish'
+            ? 'Is concept ko Hinglish mein short bullets mein samjhao.'
+            : '/quiz react',
+      },
+    ];
+  }
+
+  if (lower.includes('step-by-step solution') || lower.includes('unit conversion')) {
+    return [
+      { label: 'Similar practice problem', prompt: 'Give me a similar practice problem like this.' },
+      { label: 'Why does this work?', prompt: 'Explain the intuition behind this formula simply.' },
+      { label: 'DSA Flashcards', prompt: '/flashcards dsa' },
+    ];
+  }
+
+  if (lower.includes('weather:') || lower.includes('wikipedia:') || lower.includes('temperature:')) {
+    return [
+      { label: 'Key takeaways', prompt: 'Summarize this into 3 quick bullet takeaways.' },
+      { label: 'Make Flashcards', prompt: '/flashcards ai' },
+      { label: 'Compare topics', prompt: '/compare AI vs Machine Learning' },
+    ];
+  }
+
+  if (lower.includes('roadmap') || lower.includes('study') || lower.includes('flashcards')) {
+    return [
+      { label: 'Start Quiz Now', prompt: '/quiz dsa' },
+      { label: 'Flip Flashcards', prompt: '/flashcards dsa' },
+      { label: 'Visualize Flow', prompt: '/diagram RAG AI Pipeline' },
+    ];
+  }
+
+  return [
+    { label: 'Give real example', prompt: 'Can you share a practical real-world example of that?' },
+    { label: 'Quiz me', prompt: '/quiz' },
+    { label: 'Build interactive UI', prompt: '/diagram AI Chat Flow' },
+  ];
+}
 
 export interface StreamAIParams {
   prompt: string;
@@ -83,11 +195,111 @@ function pickByTurn(options: string[], turnCount: number): string {
   return options[turnCount % options.length] ?? options[0];
 }
 
+interface SessionMemory {
+  userName?: string;
+  learningGoal?: string;
+  city?: string;
+}
+
+function extractSessionMemory(history: ChatMessage[]): SessionMemory {
+  const mem: SessionMemory = {};
+  for (const msg of history) {
+    if (msg.role !== 'user') continue;
+    const t = msg.content.trim();
+    const nameMatch =
+      t.match(/\b(?:my name is|i am|i'm|call me)\s+([A-Za-z][A-Za-z]{1,20})\b/i) ??
+      t.match(/\bmera naam\s+([A-Za-z][A-Za-z]{1,20})(?:\s+hai)?\b/i);
+    if (nameMatch && !/^(fine|good|great|bored|here|learning|studying|looking|new|ready)$/i.test(nameMatch[1])) {
+      mem.userName = nameMatch[1];
+    }
+
+    const goalMatch = t.match(/\b(?:i am learning|i'm learning|preparing for|studying)\s+([^.!?\n]{2,40})/i);
+    if (goalMatch) {
+      mem.learningGoal = goalMatch[1].trim();
+    }
+
+    const cityMatch = t.match(/\b(?:i live in|i am from|i'm from)\s+([A-Za-z\s]{2,28})/i);
+    if (cityMatch) {
+      mem.city = cityMatch[1].trim();
+    }
+  }
+  return mem;
+}
+
+function buildCompareResponse(rawTopic: string): string {
+  const clean = rawTopic.replace(/\?+$/, '').trim();
+  const vsParts = clean.split(/\s+(?:vs\.?|versus|and|or)\s+/i).map((s) => s.trim()).filter(Boolean);
+  const left = vsParts[0] || 'Option A';
+  const right = vsParts[1] || 'Option B';
+  const key = `${left.toLowerCase()}::${right.toLowerCase()}`;
+
+  if (key.includes('sql') && key.includes('nosql')) {
+    return `### Comparison: SQL vs NoSQL\n\n| Feature | SQL (Relational) | NoSQL (Non-Relational) |\n| :--- | :--- | :--- |\n| **Data Model** | Fixed tables & rows | Documents, key-value, graphs, columns |\n| **Schema** | Strict upfront schema | Flexible dynamic fields |\n| **Scaling** | Vertical primarily (sharding extra) | Horizontal out-of-the-box |\n| **Transactions** | Full ACID guarantees | BASE / tunable consistency |\n| **Best For** | Banking, ERP, complex joins | Real-time feeds, catalogs, rapid iteration |\n\n**Rule of Thumb:** Pick **PostgreSQL/MySQL** when relationships & data integrity lead; pick **MongoDB/Redis** when schema velocity or horizontal caching leads.`;
+  }
+
+  if (key.includes('react') && key.includes('next')) {
+    return `### Comparison: React (SPA/Vite) vs Next.js\n\n| Dimension | React + Vite | Next.js |\n| :--- | :--- | :--- |\n| **Rendering** | Client-side CSR | SSR, SSG, RSC + Client |\n| **SEO** | Basic without pre-render | Built-in server HTML & metadata |\n| **Routing** | Bring your own (React Router) | File-system App Router |\n| **Deployment** | Static CDN / GitHub Pages anywhere | Node/Edge hosting (or static export) |\n| **Ideal For** | Interactive apps, dashboards, tools | Content sites, SaaS landing + full-stack apps |`;
+  }
+
+  if (key.includes('python') && (key.includes('javascript') || key.includes('js'))) {
+    return `### Comparison: Python vs JavaScript\n\n| Criteria | Python | JavaScript / TypeScript |\n| :--- | :--- | :--- |\n| **Primary Ecosystem** | AI/ML, Data Science, Automation, Backend | Web Frontends, Node APIs, Cross-platform |\n| **Execution** | Interpreted / C-extensions (NumPy) | Event-loop V8 JIT (browser & server) |\n| **Typing** | Dynamic + optional type hints | Dynamic JS / Strict compile-time TypeScript |\n| **Learning Curve** | Very clean indentation syntax | Slightly quirkier async & DOM model |`;
+  }
+
+  return `### Structured Comparison: ${left} vs ${right}\n\n| Dimension | ${left} | ${right} |\n| :--- | :--- | :--- |\n| **Core Strength** | Optimized for structured workflows & clarity in ${left} | Tailored flexibility & ecosystem strengths in ${right} |\n| **Learning Curve** | Fast onboarding for standard use cases | Pays off once scaling project requirements |\n| **Best Fit** | Teams prioritizing speed-to-value & simplicity | Teams needing specialized performance or extensibility |\n| **Trade-off** | May need extra glue when crossing boundaries | Slightly higher initial setup complexity |\n\n**Decision Tip:** Choose **${left}** if you want rapid iteration today; pick **${right}** when long-term architecture demands its strengths.`;
+}
+
+function buildDiagramResponse(topic: string): string {
+  const safeTitle = (topic.trim() || 'AuraMind System Flow').replace(/[<>&]/g, '');
+  const html = `<div class="flow-wrap">
+  <div class="flow-badge">Visual Flowchart</div>
+  <h2>${safeTitle}</h2>
+  <div class="flow-track">
+    <div class="node start">1. Input & Intent<span>Parse prompt + context</span></div>
+    <div class="arrow">↓</div>
+    <div class="node mid">2. Context Retrieval<span>Memory · Docs · Knowledge Base</span></div>
+    <div class="arrow">↓</div>
+    <div class="node mid alt">3. Reasoning Engine<span>Built-in Logic or Live LLM</span></div>
+    <div class="arrow">↓</div>
+    <div class="node end">4. Interactive Output<span>Markdown · Code Canvas · Study Deck</span></div>
+  </div>
+</div>`;
+
+  const css = `body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b0c0f; color: #f3f4f6; font-family: Inter, system-ui, sans-serif; padding: 20px; }
+.flow-wrap { width: min(92vw, 420px); background: #171921; border: 1px solid rgba(255,255,255,0.12); border-radius: 18px; padding: 24px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.45); }
+.flow-badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(245,158,11,0.16); color: #fbbf24; margin-bottom: 8px; }
+h2 { margin: 0 0 18px; font-size: 18px; }
+.flow-track { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.node { width: 100%; padding: 12px 14px; border-radius: 12px; background: #12141a; border: 1px solid rgba(255,255,255,0.12); font-weight: 600; font-size: 13.5px; }
+.node span { display: block; font-size: 11.5px; font-weight: 400; color: #94a3b8; margin-top: 3px; }
+.node.start { border-color: rgba(245,158,11,0.45); }
+.node.end { border-color: rgba(16,185,129,0.5); }
+.arrow { color: #f59e0b; font-weight: 700; }`;
+
+  return `### Interactive Flowchart: ${safeTitle}\n1. **Input & Intent:** Detect language, slash tools, or question intent.\n2. **Context Grounding:** Inject Knowledge Base hits, session memory, and attached document snippets.\n3. **Execution:** Compute via built-in solver / live explorer or stream from your chosen LLM.\n4. **Render:** Stream formatted Markdown or launch directly in Canvas!\n\n\`\`\`html\n${html}\n\`\`\`\n\n\`\`\`css\n${css}\n\`\`\`\n\nClick **Open in Canvas** below to view and customize this flowchart interactively!`;
+}
+
+function buildReviewResponse(payload: string): string {
+  const trimmed = payload.trim();
+  if (!trimmed) {
+    return `### Code & Content Review Ready\nPaste a snippet right after \`/review\` (for example: \`/review const items = data.map(...)\`) and I'll analyze edge cases, readability, and security improvements.`;
+  }
+  const hasAny = /\bany\b/.test(trimmed);
+  const hasConsole = /\bconsole\.log\b/.test(trimmed);
+  const hasAsync = /\basync\b|\bfetch\(/.test(trimmed);
+  const findings: string[] = [
+    hasAny ? '- **Type Safety:** Replace loose `any` annotations with explicit interfaces or `unknown` narrowing.' : '- **Type Discipline:** Keep input/output shapes narrowed explicitly at boundaries.',
+    hasAsync ? '- **Async Resilience:** Ensure HTTP status (`response.ok`), error handling, and `AbortSignal` cancellation are covered.' : '- **Control Flow:** Prefer early returns over deep nested conditionals.',
+    hasConsole ? '- **Production Hygiene:** Remove debug `console.log` statements or guard behind a logger flag.' : '- **Maintainability:** Extract repeated inline logic into small, testable pure helpers.',
+  ];
+  return `### Engineering Review Checklist\n${findings.join('\n')}\n\n- **Size Check:** Evaluated ${trimmed.split(/\s+/).length} words / ${trimmed.split(/\r?\n/).length} lines.`;
+}
+
 function detectConversationalReply(
   trimmed: string,
   twin: TwinConfig,
   language: LanguageMode,
   turnCount: number,
+  history: ChatMessage[],
 ): string | null {
   const clean = trimmed
     .toLowerCase()
@@ -98,6 +310,31 @@ function detectConversationalReply(
   if (!clean) return null;
   const hinglish = isHinglishText(clean, language);
   const name = twin.name || 'Aura';
+  const memory = extractSessionMemory(history);
+
+  // Remember user's self-introduction ("My name is Naresh" / "I am learning React")
+  const introName =
+    trimmed.match(/^(?:hi+|hello+|hey+[,!\s]+)?(?:my name is|call me|mera naam)\s+([A-Za-z][A-Za-z]{1,20})(?:\s+hai)?[.!]*$/i);
+  if (introName) {
+    const user = introName[1];
+    if (language === 'hi') return `नमस्ते **${user}**! 👋 आपसे मिलकर अच्छा लगा — आज किस काम में मदद करूँ?`;
+    if (hinglish) return `Nice to meet you **${user}**! 👋 Yaad rakhunga — batao aaj kis cheez pe kaam karein?`;
+    return `Nice to meet you, **${user}**! 👋 I'll keep that in mind — what would you like to explore today?`;
+  }
+
+  // Recall name / learning goal from earlier messages
+  if (/^(what'?s my name|what is my name|who am i|do you remember my name|mera naam kya hai|what am i learning)\??$/i.test(clean)) {
+    if (clean.includes('learning') && memory.learningGoal) {
+      return `You mentioned earlier that you're focusing on **${memory.learningGoal}**! Want practice questions or a study roadmap on it?`;
+    }
+    if (memory.userName) {
+      if (hinglish) return `Haan bilkul — aapne bataya tha aapka naam **${memory.userName}** hai! 😊`;
+      return `Of course — you told me your name is **${memory.userName}**! 😊`;
+    }
+    return hinglish
+      ? `Abhi tak aapne apna naam nahi bataya! Agar aap \`My name is ...\` likhenge toh main is chat mein yaad rakhunga.`
+      : `You haven't told me your name yet in this chat! Tell me with \`My name is ...\` and I'll remember it.`;
+  }
 
   // Greetings: hi, hii, hello, hey, namaste, good morning, etc.
   if (
@@ -326,7 +563,21 @@ function buildCuratedTopicResponse(params: {
       : `### Artificial Intelligence — Technical Overview\nModern AI spans statistical machine learning, deep neural networks, and transformer-based foundation models trained via self-supervised next-token prediction and alignment.\n\n- **Key paradigms:** Supervised learning, representation learning, RAG (Retrieval-Augmented Generation), and tool-augmented agents.`;
   }
 
-  // 3. Creative / YouTube Script / Writing Assistant
+  // 3. Creative / YouTube Script / Writing Assistant / Comparisons
+  const compareMatch = trimmed.match(/^(?:compare|difference between)\s+(.+)$/i);
+  if (compareMatch || /\bvs\.?\b/i.test(trimmed)) {
+    return buildCompareResponse(compareMatch ? compareMatch[1] : trimmed);
+  }
+
+  if (/\b(diagram|flowchart|architecture)\b/i.test(lower)) {
+    return buildDiagramResponse(trimmed.replace(/^(?:draw|create|make|show)\s+(?:a\s+|an\s+)?(?:diagram|flowchart)\s+(?:of|for)?\s*/i, '') || trimmed);
+  }
+
+  if (/\b(build|create|make)\s+(?:a\s+|an\s+)?(?:calculator|todo|timer|pomodoro|widget)\b/i.test(lower)) {
+    const gen = generateCodeLocally(trimmed);
+    return `### Interactive Prototype: ${gen.name}\nHere is clean runnable code — click **Open in Canvas** below to interact with it live!\n\n\`\`\`html\n${gen.html}\n\`\`\`\n\n\`\`\`css\n${gen.css}\n\`\`\`\n\n\`\`\`js\n${gen.js}\n\`\`\``;
+  }
+
   if (/\b(youtube|reel|script|email|cover letter|caption|blog)\b/i.test(lower)) {
     if (lower.includes('youtube') || lower.includes('script')) {
       return `### 60-Second YouTube Intro Script (High Retention)\n\n- **[0:00–0:08 · Hook]:** *"Still spending 3 hours rewriting notes, debugging tiny bugs, or staring at a blank screen? What if your workflow had an AI co-pilot working in seconds?"*\n- **[0:08–0:25 · Relatable Problem]:** *"Most people use AI just to ask basic questions — and end up copying generic paragraphs. That misses 90% of its actual power."*\n- **[0:25–0:48 · Value Promise]:** *"In the next few minutes, I'll show you three practical ways AI assistants actually save hours every day: breaking down messy PDFs, debugging real code live, and turning rough ideas into structured plans."*\n- **[0:48–0:60 · Call to Action]:** *"Stick around till the end for the prompt workflow I use daily — hit subscribe if you want smarter tools without the hype. Let's jump right in!"*\n\nWant me to rewrite this in Hinglish, Hindi, or a calmer documentary tone?`;
@@ -454,9 +705,9 @@ function buildBuiltinResponse(params: {
   const trimmed = prompt.trim();
   const lower = trimmed.toLowerCase();
 
-  // 0. Natural human conversational replies for greetings, small talk, jokes, time, thanks, identity, and help
+  // 0. Natural human conversational replies for greetings, memory, small talk, jokes, time, thanks, identity, and help
   if (attachedDocs.length === 0 && matchedEntries.length === 0) {
-    const conversational = detectConversationalReply(trimmed, twin, language, history.length);
+    const conversational = detectConversationalReply(trimmed, twin, language, history.length, history);
     if (conversational) {
       return conversational;
     }
@@ -860,8 +1111,51 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
     signal,
   } = params;
 
+  // Handle interactive workspace slash commands (/quiz, /flashcards, /compare, /diagram, /review)
+  const trimmedPrompt = prompt.trim();
+  const powerCmd = trimmedPrompt.match(/^\/(quiz|flashcards|compare|diagram|review)(?:\s+([\s\S]*))?$/i);
+  if (powerCmd) {
+    const cmd = powerCmd[1].toLowerCase();
+    const arg = (powerCmd[2] ?? '').trim();
+    let md = '';
+
+    if (cmd === 'quiz') {
+      const deck =
+        attachedDocs.length > 0 ? buildStudyDeckFromDocument(attachedDocs[0]) : matchStudyDeck(arg || 'dsa');
+      const qs = deck.questions
+        .slice(0, 3)
+        .map(
+          (q, idx) =>
+            `**Q${idx + 1}. ${q.question}**\n${q.options.map((opt, oi) => `- ${String.fromCharCode(65 + oi)}) ${opt}`).join('\n')}\n> _Answer: ${q.options[q.correctIndex]} — ${q.explanation}_`,
+        )
+        .join('\n\n');
+      md = `### Interactive Quiz Preview: ${deck.title}\n${qs}\n\nWant clickable scoring & streak tracking? Open **Canvas & Tools → Study & Quiz** anytime!`;
+    } else if (cmd === 'flashcards') {
+      const deck =
+        attachedDocs.length > 0 ? buildStudyDeckFromDocument(attachedDocs[0]) : matchStudyDeck(arg || 'react');
+      const cardsMd = deck.cards
+        .slice(0, 4)
+        .map((c, idx) => `- **Card ${idx + 1} [${c.tag}]:** ${c.front}\n  - _Answer:_ ${c.back}`)
+        .join('\n');
+      md = `### Flashcard Deck: ${deck.title}\n${cardsMd}\n\nOpen **Canvas & Tools → Study & Quiz** to flip these cards interactively and mark mastery!`;
+    } else if (cmd === 'compare') {
+      md = buildCompareResponse(arg || 'React vs Next.js');
+    } else if (cmd === 'diagram') {
+      md = buildDiagramResponse(arg || 'AuraMind AI Pipeline');
+    } else {
+      md = buildReviewResponse(arg);
+    }
+
+    const streamed = await streamTextGradually(md, onToken, signal);
+    return {
+      content: streamed,
+      kbMatches: [],
+      modelUsed: 'AuraMind Studio Command',
+    };
+  }
+
   // Handle instant slash explorer commands straight inside chat (/wiki, /define, /weather)
-  const slashMatch = prompt.trim().match(/^\/(wiki|define|weather)\s+(.+)$/i);
+  const slashMatch = trimmedPrompt.match(/^\/(wiki|define|weather)\s+(.+)$/i);
   if (slashMatch) {
     const [, cmd, query] = slashMatch;
     const lowerCmd = cmd.toLowerCase();
@@ -1165,6 +1459,47 @@ resetBtn?.addEventListener('click', () => {
   seconds = 25 * 60;
   if (startBtn) startBtn.textContent = 'Start';
   render();
+});`,
+    };
+  }
+
+  if (lower.includes('calculator') || lower.includes('calc')) {
+    return {
+      name: 'Interactive Calculator',
+      html: `<div class="calc">
+  <input id="calcScreen" readonly value="0" aria-label="Calculator display" />
+  <div class="keys" id="calcKeys">
+    <button data-k="C" class="op">C</button><button data-k="(" class="op">(</button><button data-k=")" class="op">)</button><button data-k="/" class="op">/</button>
+    <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button data-k="*" class="op">*</button>
+    <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button><button data-k="-" class="op">-</button>
+    <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="+" class="op">+</button>
+    <button data-k="0" style="grid-column: span 2">0</button><button data-k=".">.</button><button data-k="=" class="eq">=</button>
+  </div>
+</div>`,
+      css: `body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b0c0f; font-family: Inter, sans-serif; }
+.calc { width: 270px; background: #171921; border: 1px solid rgba(255,255,255,0.12); border-radius: 18px; padding: 16px; box-shadow: 0 18px 40px rgba(0,0,0,0.45); }
+#calcScreen { width: 100%; box-sizing: border-box; padding: 12px; font-size: 24px; text-align: right; border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); background: #0b0c0f; color: #f8fafc; margin-bottom: 12px; }
+.keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+button { padding: 12px; border-radius: 10px; border: none; background: #1e212b; color: #f3f4f6; font-weight: 600; font-size: 15px; cursor: pointer; }
+button.op { color: #fbbf24; }
+button.eq { background: #f59e0b; color: #09090b; font-weight: 800; }`,
+      js: `const screen = document.getElementById('calcScreen');
+let expr = '';
+document.getElementById('calcKeys')?.addEventListener('click', (e) => {
+  const k = e.target.closest('button')?.dataset.k;
+  if (!k) return;
+  if (k === 'C') { expr = ''; screen.value = '0'; return; }
+  if (k === '=') {
+    try {
+      const cleaned = expr.replace(/[^0-9+\\-*/(). ]/g, '');
+      const result = Function('"use strict";return (' + cleaned + ')')();
+      expr = String(result);
+      screen.value = expr;
+    } catch { screen.value = 'Error'; expr = ''; }
+    return;
+  }
+  expr += k;
+  screen.value = expr;
 });`,
     };
   }

@@ -135,4 +135,57 @@ describe('aiService natural conversation and smart offline replies', () => {
     expect(wxRes.content).toContain('24.5°C');
     expect(wxRes.modelUsed).toBe('AuraMind Live Weather');
   });
+
+  it('supports /compare, /diagram, /quiz commands and remembers user name across turns', async () => {
+    const compareRes = await streamAuraMindResponse({
+      prompt: '/compare SQL vs NoSQL',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(compareRes.modelUsed).toBe('AuraMind Studio Command');
+    expect(compareRes.content).toContain('Full ACID guarantees');
+
+    const diagramRes = await streamAuraMindResponse({
+      prompt: '/diagram RAG Search Flow',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(diagramRes.content).toContain('```html');
+    expect(diagramRes.content).toContain('RAG Search Flow');
+
+    const memoryRes = await streamAuraMindResponse({
+      prompt: 'What is my name?',
+      history: [
+        {
+          id: 'u1',
+          role: 'user',
+          content: 'My name is Naresh',
+          createdAt: Date.now() - 1000,
+        },
+      ],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(memoryRes.content).toContain('Naresh');
+  });
 });

@@ -1,4 +1,4 @@
-import { Calculator, Code2, FileText, Globe, X } from 'lucide-react';
+import { Calculator, Code2, FileText, Globe, GraduationCap, X } from 'lucide-react';
 import {
   CodeProject,
   ComplexityMode,
@@ -14,6 +14,7 @@ import { CodeStudioView } from './CodeStudioView';
 import { DocumentsView } from './DocumentsView';
 import { ExplorerView } from './ExplorerView';
 import { MathUnitsView } from './MathUnitsView';
+import { StudyStudioView } from './StudyStudioView';
 
 interface UnifiedWorkspacePanelProps {
   open: boolean;
@@ -26,6 +27,7 @@ interface UnifiedWorkspacePanelProps {
   onAddDocuments: (docs: DocumentItem[]) => void;
   onDeleteDocument: (id: string) => void;
   onAskDocsInChat: (docIds: string[], prompt: string) => void;
+  onAskStudyInChat?: (prompt: string) => void;
   providerSettings: ProviderSettings;
   twin: TwinConfig;
   knowledgeBase: KnowledgeEntry[];
@@ -45,6 +47,7 @@ export function UnifiedWorkspacePanel({
   onAddDocuments,
   onDeleteDocument,
   onAskDocsInChat,
+  onAskStudyInChat,
   providerSettings,
   twin,
   knowledgeBase,
@@ -57,6 +60,7 @@ export function UnifiedWorkspacePanel({
   const tabs: Array<{ id: ToolPanelTab; label: string; icon: React.ReactNode }> = [
     { id: 'code', label: 'Code Canvas', icon: <Code2 size={14} /> },
     { id: 'docs', label: `Docs (${documents.length})`, icon: <FileText size={14} /> },
+    { id: 'study', label: 'Study & Quiz', icon: <GraduationCap size={14} /> },
     { id: 'math', label: 'Math & Units', icon: <Calculator size={14} /> },
     { id: 'explorer', label: 'Explorer', icon: <Globe size={14} /> },
   ];
@@ -108,6 +112,10 @@ export function UnifiedWorkspacePanel({
             onDeleteDocument={onDeleteDocument}
             onAskInChat={onAskDocsInChat}
           />
+        )}
+
+        {activeTab === 'study' && (
+          <StudyStudioView documents={documents} onAskInChat={onAskStudyInChat} />
         )}
 
         {activeTab === 'math' && <MathUnitsView />}

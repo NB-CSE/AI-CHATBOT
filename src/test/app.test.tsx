@@ -171,4 +171,45 @@ describe('AuraMind Unified ChatGPT App integration', () => {
     fireEvent.click(resetBtn);
     expect(screen.getByRole('button', { name: /Click again to confirm reset/i })).toBeInTheDocument();
   });
+
+  it('supports slash command autocomplete, Study & Quiz flip/quiz flow, Command Palette, Pin & Save to Brain', async () => {
+    render(<App />);
+
+    // Open Study & Quiz studio and flip flashcard + switch to Quiz Battle
+    fireEvent.click(screen.getByRole('button', { name: /Open Study & Quiz Studio/i }));
+    expect(await screen.findByText(/Study & Quiz Studio/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Click card to flip/i));
+    expect(screen.getByText(/Click card to flip back to prompt/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Quiz Battle/i }));
+    expect(screen.getByText(/Question 1 \//i)).toBeInTheDocument();
+
+    // Open Command Palette via topbar button
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette/i }));
+    expect(await screen.findByRole('dialog', { name: /Command Palette/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Close palette/i }));
+
+    // Trigger slash autocomplete & send /compare
+    const input = screen.getByLabelText('Chat prompt input');
+    fireEvent.change(input, { target: { value: '/' } });
+    expect(screen.getByRole('listbox', { name: /Slash commands/i })).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: '/compare React vs Next.js' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+
+    await waitFor(
+      () => {
+        expect(screen.getByText(/File-system App Router/i)).toBeInTheDocument();
+        expect(screen.queryByText(/Generating\.\.\./i)).not.toBeInTheDocument();
+      },
+      { timeout: 4000 },
+    );
+
+    // Save latest reply to Brain (KB) and pin conversation
+    const saveBtns = screen.getAllByRole('button', { name: /Save to Brain/i });
+    fireEvent.click(saveBtns[saveBtns.length - 1]);
+    expect(screen.getByRole('button', { name: /Saved!/i })).toBeInTheDocument();
+
+    const pinBtn = screen.getByRole('button', { name: /^Pin /i });
+    fireEvent.click(pinBtn);
+    expect(screen.getByRole('button', { name: /^Unpin /i })).toBeInTheDocument();
+  });
 });

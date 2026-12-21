@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookmarkPlus,
   Calculator,
   Check,
   Code2,
@@ -8,6 +9,7 @@ import {
   FileText,
   FolderOpen,
   Globe,
+  GraduationCap,
   Mic,
   MicOff,
   Paperclip,
@@ -24,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { SMART_PROMPTS } from '../data/defaults';
+import { getSmartFollowUps, SLASH_COMMANDS } from '../services/aiService';
 import { isSupportedDocument, parseUploadedFile } from '../services/documentService';
 import {
   ChatFolder,
@@ -60,6 +63,7 @@ interface ChatViewProps {
   onOpenCodeInCanvas: (blocks: CanvasCodeBlocks) => void;
   onSendMessage: (prompt: string) => void;
   onEditAndResendMessage?: (msgId: string, updatedContent: string) => void;
+  onSaveReplyToBrain?: (assistantMsgId: string) => void;
   onRegenerateMessage: (assistantMsgId: string) => void;
   onRateMessage: (msgId: string, rating: FeedbackRating) => void;
   onStopStreaming: () => void;
@@ -92,21 +96,44 @@ export function ChatView({
   onOpenCodeInCanvas,
   onSendMessage,
   onEditAndResendMessage,
+  onSaveReplyToBrain,
   onRegenerateMessage,
   onRateMessage,
   onStopStreaming,
 }: ChatViewProps) {
   const [input, setInput] = useState('');
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [slashIndex, setSlashIndex] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [savedBrainId, setSavedBrainId] = useState<string | null>(null);
   const [shareToast, setShareToast] = useState<string | null>(null);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [editingMsgDraft, setEditingMsgDraft] = useState('');
+
+  const slashQuery =
+    input.startsWith('/') && !input.includes(' ') && !input.includes('\n')
+      ? input.slice(1).toLowerCase()
+      : null;
+
+  const slashMatches = useMemo(() => {
+    if (slashQuery === null) return [];
+    return SLASH_COMMANDS.filter(
+      (c) =>
+        c.command.slice(1).startsWith(slashQuery) ||
+        c.description.toLowerCase().includes(slashQuery),
+    );
+  }, [slashQuery]);
+
+  const applySlashCommand = (command: string) => {
+    setInput(`${command} `);
+    setSlashIndex(0);
+    textareaRef.current?.focus();
+  };
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -547,6 +574,24 @@ export function ChatView({
                           <Code2 size={12} /> Open in Canvas
                         </button>
                       )}
+                      {onSaveReplyToBrain && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          title="Save this insight into your Personal Knowledge Base"
+                          onClick={() => {
+                            onSaveReplyToBrain(msg.id);
+                            setSavedBrainId(msg.id);
+                            window.setTimeout(
+                              () => setSavedBrainId((curr) => (curr === msg.id ? null : curr)),
+                              1800,
+                            );
+                          }}
+                        >
+                          {savedBrainId === msg.id ? <Check size={12} /> : <BookmarkPlus size={12} />}
+                          {savedBrainId === msg.id ? 'Saved!' : 'Save to Brain'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         aria-label="Rate helpful"
@@ -575,6 +620,26 @@ export function ChatView({
           })
         )}
 
+        {!isFreshConversation &&
+          !isStreaming &&
+          activeConv.messages[activeConv.messages.length - 1]?.role === 'assistant' && (
+            <div className="msg-followups-row">
+              {getSmartFollowUps(
+                activeConv.messages[activeConv.messages.length - 1].content,
+                language,
+              ).map((f) => (
+                <button
+                  key={f.label}
+                  type="button"
+                  className="smart-chip"
+                  onClick={() => onSendMessage(f.prompt)}
+                >
+                  ✨ {f.label}
+                </button>
+              ))}
+            </div>
+          )}
+
         {isStreaming && (
           <div className="msg-row assistant">
             <div className="msg-assistant-wrap">
@@ -597,6 +662,37 @@ export function ChatView({
 
       <div className="gpt-composer-wrap">
         <div className="gpt-composer-pill" ref={composerRef}>
+          {slashMatches.length > 0 && (
+            <div className="gpt-slash-popover" role="listbox" aria-label="Slash commands">
+              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', padding: '4px 10px' }}>
+                Power Commands (Tab or Click)
+              </div>
+              {slashMatches.map((cmd, idx) => (
+                <button
+                  key={cmd.command}
+                  type="button"
+                  role="option"
+                  aria-selected={idx === Math.min(slashIndex, slashMatches.length - 1)}
+                  className={`gpt-tool-option ${
+                    idx === Math.min(slashIndex, slashMatches.length - 1) ? 'active' : ''
+                  }`}
+                  onClick={() => applySlashCommand(cmd.command)}
+                >
+                  <span className="badge badge-accent" style={{ minWidth: 84, justifyContent: 'center' }}>
+                    {cmd.command}
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: 12.5 }}>{cmd.usage}</div>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                      {cmd.description}
+                    </div>
+                  </div>
+                  <span className="badge">{cmd.tag}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {toolsMenuOpen && (
             <div className="gpt-tools-popover" role="menu">
               <button
@@ -612,6 +708,23 @@ export function ChatView({
                   <div style={{ fontWeight: 600, fontSize: 13 }}>Upload File / Document</div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
                     PDF, DOCX, TXT, MD, CSV, JSON, Code
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="gpt-tool-option"
+                onClick={() => {
+                  setToolsMenuOpen(false);
+                  onOpenToolPanel('study');
+                }}
+              >
+                <GraduationCap size={16} />
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>Study & Quiz Studio</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    Interactive flip flashcards & Quiz Battle
                   </div>
                 </div>
               </button>
@@ -743,14 +856,39 @@ export function ChatView({
             className="gpt-composer-textarea"
             rows={1}
             value={input}
-            onChange={(e) => setInput(e.target.value)}
+            onChange={(e) => {
+              setInput(e.target.value);
+              setSlashIndex(0);
+            }}
             onKeyDown={(e) => {
+              if (slashMatches.length > 0) {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setSlashIndex((i) => (i + 1) % slashMatches.length);
+                  return;
+                }
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setSlashIndex((i) => (i - 1 + slashMatches.length) % slashMatches.length);
+                  return;
+                }
+                if (e.key === 'Tab') {
+                  e.preventDefault();
+                  const chosen = slashMatches[Math.min(slashIndex, slashMatches.length - 1)];
+                  if (chosen) applySlashCommand(chosen.command);
+                  return;
+                }
+                if (e.key === 'Escape') {
+                  setInput('');
+                  return;
+                }
+              }
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 submitPrompt();
               }
             }}
-            placeholder={`Message ${twin.name} — ask anything, solve math, or use /wiki, /define, /weather...`}
+            placeholder={`Message ${twin.name} — type / for commands (/quiz, /diagram, /compare, /wiki)...`}
           />
 
           <div className="gpt-composer-bar">

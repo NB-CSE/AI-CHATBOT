@@ -9,7 +9,7 @@ export type WorkspaceView =
   | 'knowledge'
   | 'settings';
 
-export type ToolPanelTab = 'code' | 'math' | 'explorer' | 'docs';
+export type ToolPanelTab = 'code' | 'docs' | 'study' | 'math' | 'explorer';
 export type SettingsModalTab = 'twin' | 'knowledge' | 'providers' | 'preferences';
 
 export type LanguageMode = 'en' | 'hi' | 'hinglish';
@@ -55,10 +55,35 @@ export interface Conversation {
   id: string;
   title: string;
   folderId: string;
+  pinned?: boolean;
   createdAt: number;
   updatedAt: number;
   messages: ChatMessage[];
   attachedDocIds: string[];
+}
+
+export interface FlashcardItem {
+  id: string;
+  front: string;
+  back: string;
+  tag: string;
+  mastered?: boolean;
+}
+
+export interface QuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface StudyDeck {
+  id: string;
+  title: string;
+  topic: string;
+  cards: FlashcardItem[];
+  questions: QuizQuestion[];
 }
 
 export interface TwinFAQ {
