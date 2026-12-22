@@ -95,6 +95,8 @@ export function CodeStudioView({
       };
       const origLog = console.log;
       console.log = function() { send('log', arguments); origLog.apply(console, arguments); };
+      console.info = function() { send('info', arguments); };
+      console.warn = function() { send('warn', arguments); };
       console.error = function() { send('error', arguments); };
       window.addEventListener('error', function(e) {
         send('runtime-error', [e.message + ' (line ' + e.lineno + ')']);
@@ -281,23 +283,57 @@ ${project.html}
         </div>
       </div>
 
-      <div className="card" style={{ padding: 12 }}>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <div className="card" style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleGenerateCode();
+          }}
+          style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}
+        >
           <input
             className="input"
             style={{ flex: 1, minWidth: 220 }}
             value={aiPrompt}
             onChange={(e) => setAiPrompt(e.target.value)}
-            placeholder="Describe a UI widget to generate with AI (e.g., Pomodoro timer, todo list, pricing card)..."
+            placeholder="Describe a UI widget to generate with AI (e.g., Pomodoro timer, calculator, todo list)..."
           />
           <button
-            type="button"
+            type="submit"
             className="btn btn-primary"
             disabled={aiBusy || !aiPrompt.trim()}
-            onClick={() => void handleGenerateCode()}
           >
             <Wand2 size={15} /> {aiBusy ? 'Working...' : 'Generate with AI'}
           </button>
+        </form>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>Quick Templates:</span>
+          {[
+            { label: 'Calculator', prompt: 'calculator app' },
+            { label: 'Pomodoro Timer', prompt: 'pomodoro timer' },
+            { label: 'Todo List', prompt: 'todo task list' },
+          ].map((tpl) => (
+            <button
+              key={tpl.label}
+              type="button"
+              className="smart-chip"
+              onClick={() => {
+                const generated = generateCodeLocally(tpl.prompt);
+                setConsoleLogs([]);
+                onUpdateProject({
+                  ...project,
+                  name: generated.name,
+                  html: generated.html,
+                  css: generated.css,
+                  js: generated.js,
+                  updatedAt: Date.now(),
+                });
+                setRunCounter((c) => c + 1);
+              }}
+            >
+              {tpl.label}
+            </button>
+          ))}
         </div>
       </div>
 

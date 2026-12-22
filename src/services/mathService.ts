@@ -298,6 +298,64 @@ export function solveMathProblem(rawInput: string): MathStepResult {
     };
   }
 
+  // Handle everyday percentage problems ("20% of 450", "45 is what % of 180", "500 + 18%", "increase 500 by 18%")
+  const pctOfMatch = trimmed.match(/^(-?\d+(?:\.\d+)?)\s*%\s+of\s+(-?\d+(?:\.\d+)?)\s*\??$/i);
+  if (pctOfMatch) {
+    const pct = Number(pctOfMatch[1]);
+    const base = Number(pctOfMatch[2]);
+    const ans = (pct / 100) * base;
+    return {
+      input: trimmed,
+      result: formatNum(ans),
+      steps: [
+        `1. Convert percentage to decimal: ${pct}% = ${formatNum(pct / 100)}`,
+        `2. Multiply by base value: ${formatNum(pct / 100)} × ${base} = ${formatNum(ans)}`,
+      ],
+      kind: 'expression',
+    };
+  }
+
+  const whatPctMatch = trimmed.match(
+    /^(-?\d+(?:\.\d+)?)\s+(?:is\s+)?what\s*(?:%|percent(?:age)?)\s+of\s+(-?\d+(?:\.\d+)?)\s*\??$/i,
+  );
+  if (whatPctMatch) {
+    const part = Number(whatPctMatch[1]);
+    const whole = Number(whatPctMatch[2]);
+    if (whole === 0) {
+      return { input: trimmed, result: '', steps: [], kind: 'error', error: 'Cannot divide by zero.' };
+    }
+    const ans = (part / whole) * 100;
+    return {
+      input: trimmed,
+      result: `${formatNum(ans)}%`,
+      steps: [
+        `1. Compute ratio: ${part} / ${whole} = ${formatNum(part / whole)}`,
+        `2. Multiply by 100: ${formatNum(part / whole)} × 100 = ${formatNum(ans)}%`,
+      ],
+      kind: 'expression',
+    };
+  }
+
+  const pctChangeMatch = trimmed.match(
+    /^(increase|decrease)\s+(-?\d+(?:\.\d+)?)\s+by\s+(-?\d+(?:\.\d+)?)\s*%\s*\??$/i,
+  );
+  if (pctChangeMatch) {
+    const dir = pctChangeMatch[1].toLowerCase();
+    const base = Number(pctChangeMatch[2]);
+    const pct = Number(pctChangeMatch[3]);
+    const delta = (pct / 100) * base;
+    const ans = dir === 'increase' ? base + delta : base - delta;
+    return {
+      input: trimmed,
+      result: formatNum(ans),
+      steps: [
+        `1. Compute ${pct}% of ${base}: ${formatNum(delta)}`,
+        `2. ${dir === 'increase' ? 'Add to' : 'Subtract from'} ${base}: ${base} ${dir === 'increase' ? '+' : '-'} ${formatNum(delta)} = ${formatNum(ans)}`,
+      ],
+      kind: 'expression',
+    };
+  }
+
   // Handle explicit derivative syntax: d/dx(...)
   const derivMatch = trimmed.match(/^d\/d([a-zA-Z])\s*\((.+)\)$/);
   if (derivMatch) {
@@ -380,6 +438,54 @@ export function solveMathProblem(rawInput: string): MathStepResult {
   }
 }
 
+const UNIT_ALIAS_MAP: Record<string, string> = {
+  c: 'degC',
+  '°c': 'degC',
+  celsius: 'degC',
+  f: 'degF',
+  '°f': 'degF',
+  fahrenheit: 'degF',
+  k: 'K',
+  kelvin: 'K',
+  kb: 'kB',
+  mb: 'MB',
+  gb: 'GB',
+  tb: 'TB',
+  byte: 'B',
+  bytes: 'B',
+  bit: 'b',
+  bits: 'b',
+  mph: 'mi/h',
+  kmph: 'km/h',
+  kph: 'km/h',
+  meter: 'm',
+  meters: 'm',
+  kilometer: 'km',
+  kilometers: 'km',
+  kilogram: 'kg',
+  kilograms: 'kg',
+  pound: 'lb',
+  pounds: 'lb',
+  lbs: 'lb',
+  feet: 'ft',
+  inches: 'inch',
+  hour: 'h',
+  hours: 'h',
+  hr: 'h',
+  hrs: 'h',
+  minute: 'min',
+  minutes: 'min',
+  mins: 'min',
+  second: 's',
+  seconds: 's',
+  secs: 's',
+};
+
+export function normalizeUnitAlias(raw: string): string {
+  const cleaned = raw.trim().replace(/^°/, 'deg');
+  return UNIT_ALIAS_MAP[cleaned.toLowerCase()] ?? cleaned;
+}
+
 export function convertUnitValue(
   value: number,
   fromUnit: string,
@@ -389,7 +495,10 @@ export function convertUnitValue(
     throw new Error('Please enter a valid finite number.');
   }
 
-  // Explicit byte/bit conversions with clean decimal/SI factors when mathjs aliases differ
+  const fromNorm = normalizeUnitAlias(fromUnit);
+  const toNorm = normalizeUnitAlias(toUnit);
+
+  // Explicit byte/bit conversions with clean binary factors when mathjs aliases differ
   const dataFactorsInBytes: Record<string, number> = {
     b: 1 / 8,
     B: 1,
@@ -399,16 +508,16 @@ export function convertUnitValue(
     TB: 1024 ** 4,
   };
 
-  if (fromUnit in dataFactorsInBytes && toUnit in dataFactorsInBytes) {
-    const bytes = value * dataFactorsInBytes[fromUnit];
-    const converted = bytes / dataFactorsInBytes[toUnit];
+  if (fromNorm in dataFactorsInBytes && toNorm in dataFactorsInBytes) {
+    const bytes = value * dataFactorsInBytes[fromNorm];
+    const converted = bytes / dataFactorsInBytes[toNorm];
     return {
       result: converted,
       formatted: formatNum(converted),
     };
   }
 
-  const converted = unit(value, fromUnit).toNumber(toUnit);
+  const converted = unit(value, fromNorm).toNumber(toNorm);
   return {
     result: converted,
     formatted: formatNum(converted),

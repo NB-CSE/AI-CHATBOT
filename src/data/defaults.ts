@@ -194,22 +194,23 @@ export const DEFAULT_CODE_PROJECT: CodeProject = {
   display: grid;
   place-items: center;
   font-family: Inter, system-ui, sans-serif;
-  background: radial-gradient(circle at top, #1e1b4b, #090d16);
-  color: #f8fafc;
+  background: radial-gradient(circle at top right, rgba(245, 158, 11, 0.14), #0b0c0f 65%);
+  color: #f3f4f6;
 }
 
 .card {
   width: min(90vw, 380px);
   padding: 28px;
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
-  transition: box-shadow 0.3s ease, transform 0.3s ease;
+  background: #171921;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  transition: box-shadow 0.3s ease, transform 0.3s ease, border-color 0.3s ease;
 }
 
 .card.glow {
-  box-shadow: 0 0 42px rgba(99, 102, 241, 0.55);
+  border-color: rgba(245, 158, 11, 0.65);
+  box-shadow: 0 0 42px rgba(245, 158, 11, 0.3);
   transform: translateY(-2px);
 }
 
@@ -218,9 +219,9 @@ export const DEFAULT_CODE_PROJECT: CodeProject = {
   padding: 4px 10px;
   border-radius: 999px;
   font-size: 12px;
-  font-weight: 600;
-  background: rgba(99, 102, 241, 0.25);
-  color: #a5b4fc;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
 }
 
 h1 { font-size: 20px; margin: 14px 0 8px; }
@@ -232,15 +233,16 @@ button {
   padding: 10px 16px;
   border-radius: 10px;
   border: none;
-  background: #6366f1;
-  color: white;
-  font-weight: 600;
+  background: #f59e0b;
+  color: #09090b;
+  font-weight: 700;
   cursor: pointer;
 }
 
 button.ghost {
   background: transparent;
-  border: 1px solid rgba(148, 163, 184, 0.4);
+  color: #f3f4f6;
+  border: 1px solid rgba(255, 255, 255, 0.22);
 }`,
   js: `let count = 0;
 const countEl = document.getElementById('count');

@@ -28,6 +28,7 @@ interface UnifiedWorkspacePanelProps {
   onDeleteDocument: (id: string) => void;
   onAskDocsInChat: (docIds: string[], prompt: string) => void;
   onAskStudyInChat?: (prompt: string) => void;
+  studyLaunch?: { topic?: string; mode?: 'flashcards' | 'quiz'; nonce: number } | null;
   providerSettings: ProviderSettings;
   twin: TwinConfig;
   knowledgeBase: KnowledgeEntry[];
@@ -48,6 +49,7 @@ export function UnifiedWorkspacePanel({
   onDeleteDocument,
   onAskDocsInChat,
   onAskStudyInChat,
+  studyLaunch,
   providerSettings,
   twin,
   knowledgeBase,
@@ -115,7 +117,11 @@ export function UnifiedWorkspacePanel({
         )}
 
         {activeTab === 'study' && (
-          <StudyStudioView documents={documents} onAskInChat={onAskStudyInChat} />
+          <StudyStudioView
+            documents={documents}
+            onAskInChat={onAskStudyInChat}
+            studyLaunch={studyLaunch}
+          />
         )}
 
         {activeTab === 'math' && <MathUnitsView />}

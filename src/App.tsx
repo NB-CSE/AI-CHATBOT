@@ -74,6 +74,11 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [focusSeconds, setFocusSeconds] = useState(25 * 60);
   const [focusRunning, setFocusRunning] = useState(false);
+  const [studyLaunch, setStudyLaunch] = useState<{
+    topic?: string;
+    mode?: 'flashcards' | 'quiz';
+    nonce: number;
+  } | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFolder, setSelectedFolder] = useState<string>('all');
@@ -1027,6 +1032,11 @@ export function App() {
               setToolPanelOpen(true);
             }}
             onOpenCodeInCanvas={handleOpenCodeInCanvas}
+            onOpenStudyAction={(mode, topic) => {
+              setStudyLaunch({ mode, topic, nonce: Date.now() });
+              setToolPanelTab('study');
+              setToolPanelOpen(true);
+            }}
             onSendMessage={(prompt) => handleSendMessage(prompt)}
             onEditAndResendMessage={handleEditAndResendMessage}
             onSaveReplyToBrain={handleSaveReplyToBrain}
@@ -1078,6 +1088,7 @@ export function App() {
                   setToolPanelOpen(false);
                   handleSendMessage(prompt);
                 }}
+                studyLaunch={studyLaunch}
                 providerSettings={providerSettings}
                 twin={twin}
                 knowledgeBase={knowledgeBase}

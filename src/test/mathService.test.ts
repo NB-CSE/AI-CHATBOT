@@ -32,11 +32,23 @@ describe('mathService', () => {
     expect(badEq.kind).toBe('error');
   });
 
-  it('converts standard and digital storage units accurately', () => {
+  it('converts standard and digital storage units accurately including natural aliases', () => {
     const temp = convertUnitValue(100, 'degC', 'degF');
     expect(temp.result).toBeCloseTo(212, 5);
 
+    const aliasTemp = convertUnitValue(212, 'f', 'c');
+    expect(aliasTemp.result).toBeCloseTo(100, 5);
+
     const data = convertUnitValue(2, 'GB', 'MB');
     expect(data.result).toBe(2048);
+
+    const aliasData = convertUnitValue(512, 'mb', 'gb');
+    expect(aliasData.result).toBe(0.5);
+  });
+
+  it('solves everyday percentage problems with clear steps', () => {
+    expect(solveMathProblem('20% of 450').result).toBe('90');
+    expect(solveMathProblem('45 is what % of 180').result).toBe('25%');
+    expect(solveMathProblem('increase 500 by 18%').result).toBe('590');
   });
 });

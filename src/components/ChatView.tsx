@@ -61,6 +61,7 @@ interface ChatViewProps {
   onAddDocuments: (docs: DocumentItem[]) => void;
   onOpenToolPanel: (tab: ToolPanelTab) => void;
   onOpenCodeInCanvas: (blocks: CanvasCodeBlocks) => void;
+  onOpenStudyAction?: (mode: 'flashcards' | 'quiz', topic?: string) => void;
   onSendMessage: (prompt: string) => void;
   onEditAndResendMessage?: (msgId: string, updatedContent: string) => void;
   onSaveReplyToBrain?: (assistantMsgId: string) => void;
@@ -94,6 +95,7 @@ export function ChatView({
   onAddDocuments,
   onOpenToolPanel,
   onOpenCodeInCanvas,
+  onOpenStudyAction,
   onSendMessage,
   onEditAndResendMessage,
   onSaveReplyToBrain,
@@ -357,6 +359,16 @@ export function ChatView({
     return blocks.html || blocks.css || blocks.js ? blocks : null;
   };
 
+  const extractStudyAction = (
+    content: string,
+  ): { mode: 'flashcards' | 'quiz'; topic?: string } | null => {
+    const quizMatch = content.match(/^### Interactive Quiz Preview:\s*(.+)$/m);
+    if (quizMatch) return { mode: 'quiz', topic: quizMatch[1].trim() };
+    const fcMatch = content.match(/^### Flashcard Deck:\s*(.+)$/m);
+    if (fcMatch) return { mode: 'flashcards', topic: fcMatch[1].trim() };
+    return null;
+  };
+
   return (
     <div
       className={`gpt-chat-column ${dragging ? 'dragging' : ''}`}
@@ -434,6 +446,39 @@ export function ChatView({
                 </button>
               ))}
             </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 4 }}>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() =>
+                  onOpenStudyAction ? onOpenStudyAction('quiz', 'dsa') : onOpenToolPanel('study')
+                }
+              >
+                🎯 Launch Quiz Battle
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() => onSendMessage('/compare React vs Next.js')}
+              >
+                📊 Compare React vs Next.js
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() => onSendMessage('/diagram RAG Search Architecture')}
+              >
+                🔀 Interactive Flowchart
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() => onOpenToolPanel('code')}
+              >
+                💻 Live Code Canvas
+              </button>
+            </div>
           </div>
         ) : (
           activeConv.messages.map((msg) => {
@@ -508,6 +553,7 @@ export function ChatView({
             }
 
             const canvasBlocks = extractCanvasBlocks(msg.content);
+            const studyAction = extractStudyAction(msg.content);
 
             return (
               <div key={msg.id} className="msg-row assistant">
@@ -572,6 +618,16 @@ export function ChatView({
                           onClick={() => onOpenCodeInCanvas(canvasBlocks)}
                         >
                           <Code2 size={12} /> Open in Canvas
+                        </button>
+                      )}
+                      {studyAction && onOpenStudyAction && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-primary"
+                          onClick={() => onOpenStudyAction(studyAction.mode, studyAction.topic)}
+                        >
+                          <GraduationCap size={12} />{' '}
+                          {studyAction.mode === 'quiz' ? 'Start Interactive Quiz' : 'Open Flashcards'}
                         </button>
                       )}
                       {onSaveReplyToBrain && (

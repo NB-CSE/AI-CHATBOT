@@ -1,0 +1,17 @@
+{
+  "name": "AuraMind — AI Assistant & Live Workspace",
+  "short_name": "AuraMind",
+  "description": "Unified AI chatbot with study flashcards & quizzes, live Code Canvas, document Q&A, step-by-step math, and multilingual support.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b0c0f",
+  "theme_color": "#0b0c0f",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -12,17 +12,18 @@ import {
   XCircle,
 } from 'lucide-react';
 import { loadState, saveState } from '../services/storage';
-import { buildStudyDeckFromDocument, BUILTIN_STUDY_DECKS } from '../services/studyService';
+import { buildStudyDeckFromDocument, BUILTIN_STUDY_DECKS, matchStudyDeck } from '../services/studyService';
 import { DocumentItem, FlashcardItem, StudyDeck } from '../types/auramind';
 
 interface StudyStudioViewProps {
   documents: DocumentItem[];
   onAskInChat?: (prompt: string) => void;
+  studyLaunch?: { topic?: string; mode?: 'flashcards' | 'quiz'; nonce: number } | null;
 }
 
 type StudyTab = 'flashcards' | 'quiz';
 
-export function StudyStudioView({ documents, onAskInChat }: StudyStudioViewProps) {
+export function StudyStudioView({ documents, onAskInChat, studyLaunch }: StudyStudioViewProps) {
   const docDecks = useMemo(
     () => documents.map((doc) => buildStudyDeckFromDocument(doc)),
     [documents],
@@ -155,6 +156,22 @@ export function StudyStudioView({ documents, onAskInChat }: StudyStudioViewProps
     setStreak(0);
     setQuizDone(false);
   };
+
+  useEffect(() => {
+    if (!studyLaunch) return;
+    if (studyLaunch.topic) {
+      const matchedDocDeck = docDecks.find((d) =>
+        d.title.toLowerCase().includes(studyLaunch.topic!.toLowerCase()),
+      );
+      const nextDeckId = matchedDocDeck?.id ?? matchStudyDeck(studyLaunch.topic).id;
+      selectDeck(nextDeckId);
+    } else if (docDecks.length > 0) {
+      selectDeck(docDecks[0].id);
+    }
+    if (studyLaunch.mode) {
+      setMode(studyLaunch.mode);
+    }
+  }, [studyLaunch?.nonce]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>

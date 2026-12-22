@@ -180,7 +180,7 @@ describe('AuraMind Unified ChatGPT App integration', () => {
     expect(await screen.findByText(/Study & Quiz Studio/i)).toBeInTheDocument();
     fireEvent.click(screen.getByText(/Click card to flip/i));
     expect(screen.getByText(/Click card to flip back to prompt/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Quiz Battle/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Quiz Battle$/i }));
     expect(screen.getByText(/Question 1 \//i)).toBeInTheDocument();
 
     // Open Command Palette via topbar button
@@ -211,5 +211,25 @@ describe('AuraMind Unified ChatGPT App integration', () => {
     const pinBtn = screen.getByRole('button', { name: /^Pin /i });
     fireEvent.click(pinBtn);
     expect(screen.getByRole('button', { name: /^Unpin /i })).toBeInTheDocument();
+  });
+
+  it('launches Study Studio directly from /quiz chat reply and loads Code Studio Quick Templates', async () => {
+    render(<App />);
+
+    // Send /quiz react in chat and use Start Interactive Quiz CTA
+    fireEvent.change(screen.getByLabelText('Chat prompt input'), {
+      target: { value: '/quiz react' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+
+    const launchBtn = await screen.findByRole('button', { name: /Start Interactive Quiz/i }, { timeout: 4000 });
+    fireEvent.click(launchBtn);
+    expect(await screen.findByText(/Study & Quiz Studio/i)).toBeInTheDocument();
+    expect(screen.getByText(/Question 1 \//i)).toBeInTheDocument();
+
+    // Switch to Code Canvas and apply Calculator quick template
+    fireEvent.click(screen.getByRole('button', { name: /Code Canvas/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Calculator' }));
+    expect(screen.getByDisplayValue('Interactive Calculator')).toBeInTheDocument();
   });
 });

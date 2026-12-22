@@ -335,10 +335,14 @@ export function SettingsView({
           </div>
 
           <div className="card">
-            <h3 style={{ marginTop: 0 }}>Security & Workspace Data</h3>
+            <h3 style={{ marginTop: 0 }}>Security & Quick Provider Tips</h3>
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: -4 }}>
               API keys and workspace data remain strictly inside your browser’s <code>localStorage</code> and are sent only to the provider you explicitly select.
             </p>
+            <ul style={{ margin: '0 0 14px', paddingLeft: 18, fontSize: 12.5, color: 'var(--text-secondary)' }}>
+              <li><strong>Google Gemini / OpenRouter / Groq:</strong> Works directly from the browser with HTTPS CORS enabled.</li>
+              <li><strong>Local Ollama:</strong> Start Ollama with <code>OLLAMA_ORIGINS="*" ollama serve</code> so browser requests succeed locally.</li>
+            </ul>
             <button
               type="button"
               className="btn btn-danger"

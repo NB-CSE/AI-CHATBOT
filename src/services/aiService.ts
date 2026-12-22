@@ -13,7 +13,7 @@ import {
 import { summarizeDocumentLocally } from './documentService';
 import { lookupDictionary, lookupWeather, lookupWikipedia } from './explorerService';
 import { buildAuraSystemPrompt, retrieveKnowledgeMatches } from './knowledgeService';
-import { convertUnitValue, solveMathProblem } from './mathService';
+import { convertUnitValue, normalizeUnitAlias, solveMathProblem } from './mathService';
 import { buildStudyDeckFromDocument, matchStudyDeck } from './studyService';
 
 export interface SlashCommandDef {
@@ -742,14 +742,14 @@ function buildBuiltinResponse(params: {
     }
   }
 
-  // 4. Unit Conversion Detection (e.g., "convert 100 degC to degF" or "2 GB to MB")
+  // 4. Unit Conversion Detection (e.g., "convert 100 F to C", "500 mb in gb", or "2 GB to MB")
   const unitMatch = trimmed.match(
     /^(?:convert\s+)?(-?\d+(?:\.\d+)?)\s*([a-zA-Z°/]+)\s+(?:to|in|into)\s+([a-zA-Z°/]+)\s*\??$/i,
   );
   if (unitMatch) {
     const [, rawVal, fromU, toU] = unitMatch;
-    const cleanFrom = fromU.replace(/^°/, 'deg');
-    const cleanTo = toU.replace(/^°/, 'deg');
+    const cleanFrom = normalizeUnitAlias(fromU);
+    const cleanTo = normalizeUnitAlias(toU);
     try {
       const converted = convertUnitValue(Number(rawVal), cleanFrom, cleanTo);
       parts.push(
@@ -760,10 +760,12 @@ function buildBuiltinResponse(params: {
     }
   }
 
-  // 5. Math Detection
+  // 5. Math Detection (equations, arithmetic, percentages, derivatives)
   const cleanedMathCandidate = extractMathCandidate(trimmed);
   const looksLikeMath =
     /[0-9].*[+\-*/^=]/.test(cleanedMathCandidate) ||
+    /%/.test(cleanedMathCandidate) ||
+    /^(increase|decrease)\s+-?\d/i.test(cleanedMathCandidate) ||
     /^d\/d[a-z]\s*\(/i.test(cleanedMathCandidate) ||
     /\b(sqrt|sin|cos|tan|log)\s*\(/i.test(cleanedMathCandidate);
 
@@ -837,14 +839,15 @@ async function streamTextGradually(
   signal?: AbortSignal,
 ): Promise<string> {
   const chunks = fullText.match(/\S+\s*/g) ?? [fullText];
+  const batchSize = Math.max(3, Math.ceil(chunks.length / 24));
   let acc = '';
-  for (let i = 0; i < chunks.length; i += 1) {
+
+  for (let i = 0; i < chunks.length; i += batchSize) {
     if (signal?.aborted) break;
-    acc += chunks[i];
+    acc += chunks.slice(i, i + batchSize).join('');
     onToken(acc);
-    // Gentle streaming cadence (~12ms per token batch)
-    if (i % 3 === 0) {
-      await new Promise((resolve) => setTimeout(resolve, 12));
+    if (i + batchSize < chunks.length) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
     }
   }
   onToken(acc);
