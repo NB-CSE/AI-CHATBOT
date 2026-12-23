@@ -12,6 +12,7 @@ import {
   GraduationCap,
   Mic,
   MicOff,
+  Palette,
   Paperclip,
   Plus,
   RefreshCw,
@@ -27,6 +28,7 @@ import {
 } from 'lucide-react';
 import { SMART_PROMPTS } from '../data/defaults';
 import { getSmartFollowUps, SLASH_COMMANDS } from '../services/aiService';
+import { GenerativeArtSpec } from '../services/creativeService';
 import { isSupportedDocument, parseUploadedFile } from '../services/documentService';
 import {
   ChatFolder,
@@ -38,6 +40,11 @@ import {
   ToolPanelTab,
   TwinConfig,
 } from '../types/auramind';
+import {
+  ChatArtifactCards,
+  extractCreativeArtifacts,
+  formatStreamingWithArtifacts,
+} from './ChatArtifactCards';
 import { MarkdownView } from './MarkdownView';
 
 interface CanvasCodeBlocks {
@@ -62,6 +69,7 @@ interface ChatViewProps {
   onOpenToolPanel: (tab: ToolPanelTab) => void;
   onOpenCodeInCanvas: (blocks: CanvasCodeBlocks) => void;
   onOpenStudyAction?: (mode: 'flashcards' | 'quiz', topic?: string) => void;
+  onRemixArt?: (art: GenerativeArtSpec) => void;
   onSendMessage: (prompt: string) => void;
   onEditAndResendMessage?: (msgId: string, updatedContent: string) => void;
   onSaveReplyToBrain?: (assistantMsgId: string) => void;
@@ -96,6 +104,7 @@ export function ChatView({
   onOpenToolPanel,
   onOpenCodeInCanvas,
   onOpenStudyAction,
+  onRemixArt,
   onSendMessage,
   onEditAndResendMessage,
   onSaveReplyToBrain,
@@ -451,6 +460,34 @@ export function ChatView({
               <button
                 type="button"
                 className="smart-chip"
+                onClick={() => onSendMessage('/mindmap Artificial Intelligence')}
+              >
+                🧠 Interactive Mind-Map
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() => onSendMessage('/art Neon Cyber Horizon')}
+              >
+                🎨 Vector Art
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() => onSendMessage('/story Signal from Kepler-442')}
+              >
+                📖 Play Story
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() => onSendMessage('/arena Server Components vs SPA')}
+              >
+                ⚔️ Persona Arena
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
                 onClick={() =>
                   onOpenStudyAction ? onOpenStudyAction('quiz', 'dsa') : onOpenToolPanel('study')
                 }
@@ -552,7 +589,8 @@ export function ChatView({
               );
             }
 
-            const canvasBlocks = extractCanvasBlocks(msg.content);
+            const artifacts = extractCreativeArtifacts(msg.content);
+            const canvasBlocks = extractCanvasBlocks(artifacts.cleanMarkdown);
             const studyAction = extractStudyAction(msg.content);
 
             return (
@@ -567,7 +605,14 @@ export function ChatView({
                       {msg.modelUsed && <span>· {msg.modelUsed}</span>}
                     </div>
 
-                    <MarkdownView content={msg.content} />
+                    {artifacts.cleanMarkdown && <MarkdownView content={artifacts.cleanMarkdown} />}
+
+                    <ChatArtifactCards
+                      artifacts={artifacts}
+                      disabled={isStreaming}
+                      onSendPrompt={onSendMessage}
+                      onRemixInCreativeLab={onRemixArt}
+                    />
 
                     {msg.kbMatches && msg.kbMatches.length > 0 && (
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
@@ -699,7 +744,7 @@ export function ChatView({
         {isStreaming && (
           <div className="msg-row assistant">
             <div className="msg-assistant-wrap">
-              <div className="msg-avatar">{twin.avatarEmoji}</div>
+              <div className="msg-avatar pulsing">{twin.avatarEmoji}</div>
               <div className="msg-assistant-body">
                 <div className="msg-meta-inline">
                   <strong style={{ color: 'var(--text-primary)' }}>{twin.name}</strong>
@@ -707,7 +752,7 @@ export function ChatView({
                     <Sparkles size={11} /> Generating...
                   </span>
                 </div>
-                <MarkdownView content={streamingText || 'Thinking...'} />
+                <MarkdownView content={formatStreamingWithArtifacts(streamingText || 'Thinking...')} />
               </div>
             </div>
           </div>
@@ -764,6 +809,23 @@ export function ChatView({
                   <div style={{ fontWeight: 600, fontSize: 13 }}>Upload File / Document</div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
                     PDF, DOCX, TXT, MD, CSV, JSON, Code
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="gpt-tool-option"
+                onClick={() => {
+                  setToolsMenuOpen(false);
+                  onOpenToolPanel('create');
+                }}
+              >
+                <Palette size={16} />
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}>Creative Lab & Soundscape</div>
+                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    Vector art, mind-maps, stories & focus synth
                   </div>
                 </div>
               </button>
@@ -944,7 +1006,7 @@ export function ChatView({
                 submitPrompt();
               }
             }}
-            placeholder={`Message ${twin.name} — type / for commands (/quiz, /diagram, /compare, /wiki)...`}
+            placeholder={`Message ${twin.name} — type / for commands (/mindmap, /art, /story, /arena, /quiz)...`}
           />
 
           <div className="gpt-composer-bar">

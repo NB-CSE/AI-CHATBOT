@@ -232,4 +232,35 @@ describe('AuraMind Unified ChatGPT App integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Calculator' }));
     expect(screen.getByDisplayValue('Interactive Calculator')).toBeInTheDocument();
   });
+
+  it('renders interactive Mind-Map, Generative Vector Art, Creative Lab remix, and cycles Vibe themes', async () => {
+    render(<App />);
+
+    // Cycle ambient vibe theme
+    expect(document.documentElement.getAttribute('data-vibe')).toBe('obsidian-gold');
+    fireEvent.click(screen.getByRole('button', { name: /Switch ambient vibe/i }));
+    expect(document.documentElement.getAttribute('data-vibe')).toBe('emerald-matrix');
+
+    // Render interactive Mind-Map artifact from chat
+    fireEvent.change(screen.getByLabelText('Chat prompt input'), {
+      target: { value: '/mindmap React' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+
+    expect(
+      await screen.findByRole('img', { name: /Mind map for React/i }, { timeout: 4000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Interactive Frontend Architecture/i)).toBeInTheDocument();
+
+    // Generate Vector Art & click Remix to open Creative Lab
+    fireEvent.change(screen.getByLabelText('Chat prompt input'), {
+      target: { value: '/art Neon Cyber Horizon' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+
+    const remixBtn = await screen.findByRole('button', { name: /^Remix$/i }, { timeout: 4000 });
+    fireEvent.click(remixBtn);
+    expect(await screen.findByText(/Creative Lab & Soundscape/i)).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Neon Cyber Horizon')).toBeInTheDocument();
+  });
 });

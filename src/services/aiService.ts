@@ -10,6 +10,12 @@ import {
   ProviderSettings,
   TwinConfig,
 } from '../types/auramind';
+import {
+  generateArenaComparison,
+  generateArtSpec,
+  generateMindMapSpec,
+  generateStoryTurn,
+} from './creativeService';
 import { summarizeDocumentLocally } from './documentService';
 import { lookupDictionary, lookupWeather, lookupWikipedia } from './explorerService';
 import { buildAuraSystemPrompt, retrieveKnowledgeMatches } from './knowledgeService';
@@ -20,10 +26,40 @@ export interface SlashCommandDef {
   command: string;
   usage: string;
   description: string;
-  tag: 'Study' | 'Visual' | 'Live' | 'Dev';
+  tag: 'Study' | 'Visual' | 'Create' | 'Live' | 'Dev';
 }
 
 export const SLASH_COMMANDS: SlashCommandDef[] = [
+  {
+    command: '/mindmap',
+    usage: '/mindmap [topic or doc]',
+    description: 'Interactive clickable SVG mind-map explorer right in chat',
+    tag: 'Create',
+  },
+  {
+    command: '/art',
+    usage: '/art [scene prompt]',
+    description: 'Generate procedural vector art with remix & SVG download',
+    tag: 'Create',
+  },
+  {
+    command: '/story',
+    usage: '/story [premise]',
+    description: 'Interactive choose-your-own-adventure story in chat',
+    tag: 'Create',
+  },
+  {
+    command: '/arena',
+    usage: '/arena [topic or question]',
+    description: 'Side-by-side Teacher vs Architect dual perspective view',
+    tag: 'Create',
+  },
+  {
+    command: '/debate',
+    usage: '/debate [motion]',
+    description: 'Balanced Pro vs Con debate card with moderator synthesis',
+    tag: 'Create',
+  },
   {
     command: '/quiz',
     usage: '/quiz [topic]',
@@ -81,6 +117,30 @@ export interface SmartFollowUp {
 
 export function getSmartFollowUps(content: string, language: LanguageMode): SmartFollowUp[] {
   const lower = content.toLowerCase();
+
+  if (lower.includes('```auramind-mindmap')) {
+    return [
+      { label: 'Start Quiz on Topic', prompt: '/quiz' },
+      { label: 'Dual-Persona View', prompt: '/arena Core Principles vs Trade-offs' },
+      { label: 'Generate Related Art', prompt: '/art Neural Constellation' },
+    ];
+  }
+
+  if (lower.includes('```auramind-art') || lower.includes('```auramind-story')) {
+    return [
+      { label: 'Generate Cyber City Art', prompt: '/art Neon Cyberpunk Skyline' },
+      { label: 'Mind-Map Ideas', prompt: '/mindmap Creative Storytelling' },
+      { label: 'Switch to Debate', prompt: '/debate Human Creativity vs Generative AI' },
+    ];
+  }
+
+  if (lower.includes('```auramind-arena')) {
+    return [
+      { label: 'Visualize Mind-Map', prompt: '/mindmap System Trade-offs' },
+      { label: 'Convert to Flashcards', prompt: '/flashcards' },
+      { label: 'Start Interactive Story', prompt: '/story Future Developer Odyssey' },
+    ];
+  }
 
   if (lower.includes('```')) {
     return [
@@ -1114,8 +1174,42 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
     signal,
   } = params;
 
-  // Handle interactive workspace slash commands (/quiz, /flashcards, /compare, /diagram, /review)
+  // Handle interactive workspace & creative slash commands
   const trimmedPrompt = prompt.trim();
+  const creativeCmd = trimmedPrompt.match(
+    /^\/(mindmap|art|imagine|story|arena|debate)(?:\s+([\s\S]*))?$/i,
+  );
+  if (creativeCmd) {
+    const cmd = creativeCmd[1].toLowerCase();
+    const arg = (creativeCmd[2] ?? '').trim();
+    let md = '';
+
+    if (cmd === 'mindmap') {
+      const spec = generateMindMapSpec(arg, attachedDocs);
+      md = `Here is your interactive concept mind-map for **${spec.center}** — click any node or chip to dive deeper:\n\n\`\`\`auramind-mindmap\n${JSON.stringify(spec)}\n\`\`\``;
+    } else if (cmd === 'art' || cmd === 'imagine') {
+      const spec = generateArtSpec(arg || 'Obsidian Amber Constellation');
+      md = `Generated custom vector artwork for **"${spec.prompt}"** — shuffle seed, remix inside **Creative Lab**, or download SVG:\n\n\`\`\`auramind-art\n${JSON.stringify(spec)}\n\`\`\``;
+    } else if (cmd === 'story') {
+      const turn = generateStoryTurn(arg || 'Signal from Kepler-442');
+      md = `\`\`\`auramind-story\n${JSON.stringify(turn)}\n\`\`\``;
+    } else {
+      const arena = generateArenaComparison(
+        arg || 'Should developers prioritize fundamentals or AI tooling?',
+        cmd === 'debate' ? 'debate' : 'arena',
+      );
+      md = `\`\`\`auramind-arena\n${JSON.stringify(arena)}\n\`\`\``;
+    }
+
+    const streamed = await streamTextGradually(md, onToken, signal);
+    return {
+      content: streamed,
+      kbMatches: [],
+      modelUsed: 'AuraMind Creative Engine',
+    };
+  }
+
+  // Handle interactive workspace slash commands (/quiz, /flashcards, /compare, /diagram, /review)
   const powerCmd = trimmedPrompt.match(/^\/(quiz|flashcards|compare|diagram|review)(?:\s+([\s\S]*))?$/i);
   if (powerCmd) {
     const cmd = powerCmd[1].toLowerCase();

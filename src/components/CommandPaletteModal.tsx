@@ -7,6 +7,7 @@ import {
   GraduationCap,
   MessageSquarePlus,
   Moon,
+  Palette,
   Search,
   Settings,
   Sparkles,
@@ -14,7 +15,7 @@ import {
   Timer,
   X,
 } from 'lucide-react';
-import { Conversation } from '../types/auramind';
+import { Conversation, ToolPanelTab } from '../types/auramind';
 
 export interface PaletteAction {
   id: string;
@@ -33,7 +34,7 @@ interface CommandPaletteModalProps {
   conversations: Conversation[];
   onNewChat: () => void;
   onSelectConversation: (id: string) => void;
-  onOpenTool: (tab: 'code' | 'docs' | 'study' | 'math' | 'explorer') => void;
+  onOpenTool: (tab: ToolPanelTab) => void;
   onOpenSettings: () => void;
   onToggleTheme: () => void;
   onToggleFocusTimer: () => void;
@@ -81,6 +82,14 @@ export function CommandPaletteModal({
         hint: 'HTML / CSS / JS',
         icon: <Code2 size={15} />,
         run: () => onOpenTool('code'),
+      },
+      {
+        id: 'tool-create',
+        label: 'Open Creative Lab & Focus Synth',
+        category: 'Tool',
+        hint: 'Art / MindMap / Audio',
+        icon: <Palette size={15} />,
+        run: () => onOpenTool('create'),
       },
       {
         id: 'tool-study',
@@ -137,6 +146,30 @@ export function CommandPaletteModal({
         hint: 'Providers & KB',
         icon: <Settings size={15} />,
         run: onOpenSettings,
+      },
+      {
+        id: 'prompt-mindmap',
+        label: 'Run /mindmap Artificial Intelligence',
+        category: 'Prompt',
+        hint: 'Interactive Map',
+        icon: <Sparkles size={15} />,
+        run: () => onSendPrompt('/mindmap Artificial Intelligence'),
+      },
+      {
+        id: 'prompt-art',
+        label: 'Run /art Neon Cyberpunk Skyline',
+        category: 'Prompt',
+        hint: 'Vector Art',
+        icon: <Sparkles size={15} />,
+        run: () => onSendPrompt('/art Neon Cyberpunk Skyline'),
+      },
+      {
+        id: 'prompt-story',
+        label: 'Start /story interactive adventure',
+        category: 'Prompt',
+        hint: 'Branching Story',
+        icon: <Sparkles size={15} />,
+        run: () => onSendPrompt('/story Signal from Kepler-442'),
       },
       {
         id: 'prompt-quiz',

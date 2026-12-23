@@ -9,7 +9,8 @@ export type WorkspaceView =
   | 'knowledge'
   | 'settings';
 
-export type ToolPanelTab = 'code' | 'docs' | 'study' | 'math' | 'explorer';
+export type ToolPanelTab = 'code' | 'docs' | 'study' | 'create' | 'math' | 'explorer';
+export type AmbientVibe = 'obsidian-gold' | 'emerald-matrix' | 'cyber-cyan' | 'rose-aurora';
 export type SettingsModalTab = 'twin' | 'knowledge' | 'providers' | 'preferences';
 
 export type LanguageMode = 'en' | 'hi' | 'hinglish';
@@ -151,6 +152,7 @@ export interface ProviderSettings {
 
 export interface UIPreferences {
   theme: 'dark' | 'light';
+  ambientVibe?: AmbientVibe;
   language: LanguageMode;
   complexity: ComplexityMode;
   personality: PersonalityMode;

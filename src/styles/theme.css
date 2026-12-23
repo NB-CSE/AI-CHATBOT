@@ -120,6 +120,35 @@
   --accent-text: #0369a1;
 }
 
+[data-mode='create'] {
+  --accent: #ec4899;
+  --accent-hover: #db2777;
+  --accent-soft: rgba(236, 72, 153, 0.14);
+  --accent-text: #f472b6;
+}
+
+/* Switchable Ambient Vibes (obsidian-gold preserves default nb-cse theme) */
+[data-theme='dark'][data-vibe='emerald-matrix'] {
+  --accent: #10b981;
+  --accent-hover: #059669;
+  --accent-soft: rgba(16, 185, 129, 0.14);
+  --accent-text: #34d399;
+}
+
+[data-theme='dark'][data-vibe='cyber-cyan'] {
+  --accent: #06b6d4;
+  --accent-hover: #0891b2;
+  --accent-soft: rgba(6, 182, 212, 0.14);
+  --accent-text: #22d3ee;
+}
+
+[data-theme='dark'][data-vibe='rose-aurora'] {
+  --accent: #f43f5e;
+  --accent-hover: #e11d48;
+  --accent-soft: rgba(244, 63, 94, 0.14);
+  --accent-text: #fb7185;
+}
+
 [data-contrast='high'] {
   --border-subtle: rgba(255, 255, 255, 0.42);
   --border-strong: rgba(255, 255, 255, 0.78);
@@ -1299,7 +1328,84 @@ a {
   }
   .gpt-starter-grid,
   .grid-2,
-  .grid-3 {
+  .grid-3,
+  .arena-split-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Creative Chat Artifacts, Mind-Maps, Vector Art & Neural Pulse */
+@keyframes auraPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(245, 158, 11, 0);
+  }
+}
+
+.msg-avatar.pulsing {
+  animation: auraPulse 1.5s infinite ease-in-out;
+}
+
+.artifact-card {
+  border-radius: 14px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  padding: 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+}
+
+.artifact-card.story-card {
+  background: linear-gradient(155deg, var(--bg-surface), var(--accent-soft));
+  border-color: rgba(245, 158, 11, 0.38);
+}
+
+.artifact-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.mindmap-svg-wrap {
+  border-radius: 12px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  padding: 8px;
+  overflow: hidden;
+}
+
+.mindmap-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.art-svg-frame {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+}
+
+.art-svg-frame svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.arena-split-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.arena-col {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
 }

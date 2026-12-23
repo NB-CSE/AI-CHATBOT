@@ -1,4 +1,5 @@
-import { Calculator, Code2, FileText, Globe, GraduationCap, X } from 'lucide-react';
+import { Calculator, Code2, FileText, Globe, GraduationCap, Palette, X } from 'lucide-react';
+import { GenerativeArtSpec } from '../services/creativeService';
 import {
   CodeProject,
   ComplexityMode,
@@ -11,6 +12,7 @@ import {
   TwinConfig,
 } from '../types/auramind';
 import { CodeStudioView } from './CodeStudioView';
+import { CreativeStudioView } from './CreativeStudioView';
 import { DocumentsView } from './DocumentsView';
 import { ExplorerView } from './ExplorerView';
 import { MathUnitsView } from './MathUnitsView';
@@ -29,6 +31,7 @@ interface UnifiedWorkspacePanelProps {
   onAskDocsInChat: (docIds: string[], prompt: string) => void;
   onAskStudyInChat?: (prompt: string) => void;
   studyLaunch?: { topic?: string; mode?: 'flashcards' | 'quiz'; nonce: number } | null;
+  remixArt?: GenerativeArtSpec | null;
   providerSettings: ProviderSettings;
   twin: TwinConfig;
   knowledgeBase: KnowledgeEntry[];
@@ -50,6 +53,7 @@ export function UnifiedWorkspacePanel({
   onAskDocsInChat,
   onAskStudyInChat,
   studyLaunch,
+  remixArt,
   providerSettings,
   twin,
   knowledgeBase,
@@ -61,8 +65,9 @@ export function UnifiedWorkspacePanel({
 
   const tabs: Array<{ id: ToolPanelTab; label: string; icon: React.ReactNode }> = [
     { id: 'code', label: 'Code Canvas', icon: <Code2 size={14} /> },
-    { id: 'docs', label: `Docs (${documents.length})`, icon: <FileText size={14} /> },
+    { id: 'create', label: 'Creative Lab', icon: <Palette size={14} /> },
     { id: 'study', label: 'Study & Quiz', icon: <GraduationCap size={14} /> },
+    { id: 'docs', label: `Docs (${documents.length})`, icon: <FileText size={14} /> },
     { id: 'math', label: 'Math & Units', icon: <Calculator size={14} /> },
     { id: 'explorer', label: 'Explorer', icon: <Globe size={14} /> },
   ];
@@ -113,6 +118,15 @@ export function UnifiedWorkspacePanel({
             onAddDocuments={onAddDocuments}
             onDeleteDocument={onDeleteDocument}
             onAskInChat={onAskDocsInChat}
+          />
+        )}
+
+        {activeTab === 'create' && (
+          <CreativeStudioView
+            initialArt={remixArt}
+            onSendCreativePrompt={(prompt) => {
+              onAskStudyInChat?.(prompt);
+            }}
           />
         )}
 

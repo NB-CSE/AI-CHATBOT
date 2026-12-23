@@ -10,6 +10,7 @@ import {
   GraduationCap,
   Menu,
   Moon,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Pin,
@@ -44,8 +45,10 @@ import {
   DEFAULT_TWIN,
 } from './data/defaults';
 import { streamAuraMindResponse } from './services/aiService';
+import { GenerativeArtSpec } from './services/creativeService';
 import { clearAllAuraMindStorage, loadState, saveState } from './services/storage';
 import {
+  AmbientVibe,
   AuraMindBundle,
   ChatFolder,
   ChatMessage,
@@ -79,6 +82,7 @@ export function App() {
     mode?: 'flashcards' | 'quiz';
     nonce: number;
   } | null>(null);
+  const [remixArt, setRemixArt] = useState<GenerativeArtSpec | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFolder, setSelectedFolder] = useState<string>('all');
@@ -138,6 +142,7 @@ export function App() {
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-theme', preferences.theme);
+    root.setAttribute('data-vibe', preferences.ambientVibe ?? 'obsidian-gold');
     root.setAttribute(
       'data-mode',
       toolPanelOpen ? (toolPanelTab === 'code' ? 'coder' : toolPanelTab) : 'default',
@@ -937,6 +942,22 @@ export function App() {
 
             <button
               type="button"
+              className={`icon-btn btn-sm ${toolPanelOpen && toolPanelTab === 'create' ? 'active' : ''}`}
+              aria-label="Open Creative Lab"
+              onClick={() => {
+                if (toolPanelOpen && toolPanelTab === 'create') setToolPanelOpen(false);
+                else {
+                  setToolPanelTab('create');
+                  setToolPanelOpen(true);
+                }
+              }}
+              title="Open Creative Lab & Focus Soundscape"
+            >
+              <Palette size={15} /> Create
+            </button>
+
+            <button
+              type="button"
               className={`icon-btn btn-sm ${toolPanelOpen && toolPanelTab === 'study' ? 'active' : ''}`}
               aria-label="Open Study & Quiz Studio"
               onClick={() => {
@@ -978,6 +999,26 @@ export function App() {
               }}
             >
               <Settings size={15} />
+            </button>
+
+            <button
+              type="button"
+              className="icon-btn btn-sm"
+              aria-label="Switch ambient vibe"
+              title={`Ambient Vibe: ${preferences.ambientVibe ?? 'obsidian-gold'} (click to cycle)`}
+              onClick={() => {
+                const order: AmbientVibe[] = [
+                  'obsidian-gold',
+                  'emerald-matrix',
+                  'cyber-cyan',
+                  'rose-aurora',
+                ];
+                const curr = preferences.ambientVibe ?? 'obsidian-gold';
+                const next = order[(order.indexOf(curr) + 1) % order.length];
+                setPreferences((p) => ({ ...p, ambientVibe: next, theme: 'dark' }));
+              }}
+            >
+              <span className="status-dot live" style={{ background: 'var(--accent)' }} /> Vibe
             </button>
 
             <button
@@ -1037,6 +1078,11 @@ export function App() {
               setToolPanelTab('study');
               setToolPanelOpen(true);
             }}
+            onRemixArt={(art) => {
+              setRemixArt({ ...art });
+              setToolPanelTab('create');
+              setToolPanelOpen(true);
+            }}
             onSendMessage={(prompt) => handleSendMessage(prompt)}
             onEditAndResendMessage={handleEditAndResendMessage}
             onSaveReplyToBrain={handleSaveReplyToBrain}
@@ -1089,6 +1135,7 @@ export function App() {
                   handleSendMessage(prompt);
                 }}
                 studyLaunch={studyLaunch}
+                remixArt={remixArt}
                 providerSettings={providerSettings}
                 twin={twin}
                 knowledgeBase={knowledgeBase}

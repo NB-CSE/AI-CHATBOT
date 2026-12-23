@@ -188,4 +188,63 @@ describe('aiService natural conversation and smart offline replies', () => {
     });
     expect(memoryRes.content).toContain('Naresh');
   });
+
+  it('generates structured creative artifacts for /mindmap, /art, /story, and /arena', async () => {
+    const mindMapRes = await streamAuraMindResponse({
+      prompt: '/mindmap Artificial Intelligence',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(mindMapRes.modelUsed).toBe('AuraMind Creative Engine');
+    expect(mindMapRes.content).toContain('```auramind-mindmap');
+
+    const artRes = await streamAuraMindResponse({
+      prompt: '/art Cosmic Amber Nebula',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(artRes.content).toContain('```auramind-art');
+
+    const storyRes = await streamAuraMindResponse({
+      prompt: '/story Signal from Kepler-442',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(storyRes.content).toContain('```auramind-story');
+
+    const arenaRes = await streamAuraMindResponse({
+      prompt: '/debate Will AI replace coding?',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(arenaRes.content).toContain('```auramind-arena');
+  });
 });

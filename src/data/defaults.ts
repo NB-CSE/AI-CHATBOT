@@ -78,6 +78,7 @@ export const DEFAULT_FOLDERS: ChatFolder[] = [
 
 export const DEFAULT_PREFERENCES: UIPreferences = {
   theme: 'dark',
+  ambientVibe: 'obsidian-gold',
   language: 'en',
   complexity: 'beginner',
   personality: 'balanced',
