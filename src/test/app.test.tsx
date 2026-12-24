@@ -263,4 +263,30 @@ describe('AuraMind Unified ChatGPT App integration', () => {
     expect(await screen.findByText(/Creative Lab & Soundscape/i)).toBeInTheDocument();
     expect(screen.getByDisplayValue('Neon Cyber Horizon')).toBeInTheDocument();
   });
+
+  it('supports Prompt Enhancer wand, interactive Bar/Donut /chart, and playable /game Bug Hunter', async () => {
+    render(<App />);
+
+    // Enhance a short prompt inside the composer
+    const input = screen.getByLabelText('Chat prompt input') as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: 'build portfolio' } });
+    fireEvent.click(screen.getByRole('button', { name: /Enhance prompt/i }));
+    expect(input.value).toContain('responsive layout');
+
+    // Render interactive /chart and switch Bar -> Donut
+    fireEvent.change(input, { target: { value: '/chart Sales: Q1=25, Q2=55, Q3=85' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+    expect(
+      await screen.findByRole('img', { name: /Chart for Sales/i }, { timeout: 4000 }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Donut' }));
+    expect(screen.getByRole('img', { name: /Donut chart for Sales/i })).toBeInTheDocument();
+
+    // Launch /game 0 and catch the buggy line
+    fireEvent.change(input, { target: { value: '/game 0' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+    const suspectLine = await screen.findByText(/await res\.json\(\)/i, {}, { timeout: 4000 });
+    fireEvent.click(suspectLine.closest('button')!);
+    expect(screen.getByText(/Sharp eyes — Bug Caught!/i)).toBeInTheDocument();
+  });
 });

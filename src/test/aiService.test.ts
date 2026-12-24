@@ -5,7 +5,7 @@ import {
   DEFAULT_TWIN,
   SMART_PROMPTS,
 } from '../data/defaults';
-import { streamAuraMindResponse } from '../services/aiService';
+import { enhanceUserPrompt, streamAuraMindResponse } from '../services/aiService';
 
 describe('aiService natural conversation and smart offline replies', () => {
   afterEach(() => {
@@ -246,5 +246,35 @@ describe('aiService natural conversation and smart offline replies', () => {
       onToken: () => {},
     });
     expect(arenaRes.content).toContain('```auramind-arena');
+
+    const chartRes = await streamAuraMindResponse({
+      prompt: '/chart Q1=20, Q2=45, Q3=90',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(chartRes.content).toContain('```auramind-chart');
+
+    const gameRes = await streamAuraMindResponse({
+      prompt: '/game 0',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(gameRes.content).toContain('```auramind-game');
+
+    expect(enhanceUserPrompt('build portfolio')).toContain('responsive layout');
   });
 });

@@ -24,10 +24,11 @@ import {
   ThumbsUp,
   Volume2,
   VolumeX,
+  Wand2,
   X,
 } from 'lucide-react';
 import { SMART_PROMPTS } from '../data/defaults';
-import { getSmartFollowUps, SLASH_COMMANDS } from '../services/aiService';
+import { enhanceUserPrompt, getSmartFollowUps, SLASH_COMMANDS } from '../services/aiService';
 import { GenerativeArtSpec } from '../services/creativeService';
 import { isSupportedDocument, parseUploadedFile } from '../services/documentService';
 import {
@@ -500,6 +501,20 @@ export function ChatView({
                 onClick={() => onSendMessage('/compare React vs Next.js')}
               >
                 📊 Compare React vs Next.js
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() => onSendMessage('/chart Study Retention')}
+              >
+                📊 Visual Chart
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() => onSendMessage('/game 0')}
+              >
+                🐛 Bug Hunt Game
               </button>
               <button
                 type="button"
@@ -1027,6 +1042,20 @@ export function ChatView({
               >
                 <Paperclip size={14} /> Attach
               </button>
+              {input.trim().length >= 3 && !input.trim().startsWith('/') && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  aria-label="Enhance prompt"
+                  title="Expand into a clearer, detailed prompt"
+                  onClick={() => {
+                    setInput((curr) => enhanceUserPrompt(curr));
+                    textareaRef.current?.focus();
+                  }}
+                >
+                  <Wand2 size={14} /> Enhance
+                </button>
+              )}
               <input
                 ref={fileInputRef}
                 type="file"

@@ -13,6 +13,8 @@ import {
 import {
   generateArenaComparison,
   generateArtSpec,
+  generateBugHuntChallenge,
+  generateChartSpec,
   generateMindMapSpec,
   generateStoryTurn,
 } from './creativeService';
@@ -30,6 +32,18 @@ export interface SlashCommandDef {
 }
 
 export const SLASH_COMMANDS: SlashCommandDef[] = [
+  {
+    command: '/chart',
+    usage: '/chart Sales: Q1=40, Q2=68, Q3=95',
+    description: 'Interactive Bar, Line & Donut chart (also visualizes CSV files)',
+    tag: 'Visual',
+  },
+  {
+    command: '/game',
+    usage: '/game [round]',
+    description: 'Playable Code Bug Hunter challenge right inside chat',
+    tag: 'Create',
+  },
   {
     command: '/mindmap',
     usage: '/mindmap [topic or doc]',
@@ -117,6 +131,14 @@ export interface SmartFollowUp {
 
 export function getSmartFollowUps(content: string, language: LanguageMode): SmartFollowUp[] {
   const lower = content.toLowerCase();
+
+  if (lower.includes('```auramind-chart') || lower.includes('```auramind-game')) {
+    return [
+      { label: 'Next Bug Hunt Round', prompt: '/game next' },
+      { label: 'Visualize Study Data', prompt: '/chart Study Retention' },
+      { label: 'Generate Mind-Map', prompt: '/mindmap Clean Code Habits' },
+    ];
+  }
 
   if (lower.includes('```auramind-mindmap')) {
     return [
@@ -1177,7 +1199,7 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
   // Handle interactive workspace & creative slash commands
   const trimmedPrompt = prompt.trim();
   const creativeCmd = trimmedPrompt.match(
-    /^\/(mindmap|art|imagine|story|arena|debate)(?:\s+([\s\S]*))?$/i,
+    /^\/(mindmap|art|imagine|story|arena|debate|chart|game)(?:\s+([\s\S]*))?$/i,
   );
   if (creativeCmd) {
     const cmd = creativeCmd[1].toLowerCase();
@@ -1189,10 +1211,22 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
       md = `Here is your interactive concept mind-map for **${spec.center}** — click any node or chip to dive deeper:\n\n\`\`\`auramind-mindmap\n${JSON.stringify(spec)}\n\`\`\``;
     } else if (cmd === 'art' || cmd === 'imagine') {
       const spec = generateArtSpec(arg || 'Obsidian Amber Constellation');
-      md = `Generated custom vector artwork for **"${spec.prompt}"** — shuffle seed, remix inside **Creative Lab**, or download SVG:\n\n\`\`\`auramind-art\n${JSON.stringify(spec)}\n\`\`\``;
+      md = `Generated custom vector artwork for **"${spec.prompt}"** — shuffle seed, remix inside **Creative Lab**, or download SVG/PNG:\n\n\`\`\`auramind-art\n${JSON.stringify(spec)}\n\`\`\``;
     } else if (cmd === 'story') {
       const turn = generateStoryTurn(arg || 'Signal from Kepler-442');
       md = `\`\`\`auramind-story\n${JSON.stringify(turn)}\n\`\`\``;
+    } else if (cmd === 'chart') {
+      const chart = generateChartSpec(arg, attachedDocs);
+      md = `Visualizing **${chart.title}** — switch between Bar, Line, and Donut modes or export SVG:\n\n\`\`\`auramind-chart\n${JSON.stringify(chart)}\n\`\`\``;
+    } else if (cmd === 'game') {
+      const roundOffset =
+        arg && !Number.isNaN(Number(arg))
+          ? Number(arg)
+          : arg.toLowerCase() === 'next'
+            ? history.filter((m) => m.role === 'assistant').length
+            : 0;
+      const challenge = generateBugHuntChallenge(roundOffset);
+      md = `Can you spot the buggy line in this **${challenge.language}** snippet? Click the suspect line below:\n\n\`\`\`auramind-game\n${JSON.stringify(challenge)}\n\`\`\``;
     } else {
       const arena = generateArenaComparison(
         arg || 'Should developers prioritize fundamentals or AI tooling?',
@@ -1459,6 +1493,26 @@ export async function testProviderConnection(
       latencyMs,
     };
   }
+}
+
+export function enhanceUserPrompt(raw: string): string {
+  const clean = raw.trim();
+  if (!clean) return '';
+  const lower = clean.toLowerCase();
+
+  if (/\b(build|create|make|design)\b/i.test(lower)) {
+    return `${clean} — provide responsive layout, accessible semantic HTML, clean modular CSS using dark ambient styling, and interactive JavaScript with edge-case handling.`;
+  }
+  if (/\b(explain|what is|how does|samjhao|kya hai)\b/i.test(lower)) {
+    return `${clean} — break this down with an intuitive real-world analogy first, then key mechanisms, a practical example, and common pitfalls to avoid.`;
+  }
+  if (/\b(code|debug|fix|optimize|refactor|sql|react|python|typescript)\b/i.test(lower)) {
+    return `${clean} — include clean strongly-typed code, explain time/space trade-offs, and highlight boundary edge cases cleanly.`;
+  }
+  if (/\b(study|roadmap|learn|prepare|exam)\b/i.test(lower)) {
+    return `${clean} — structure into a realistic week-by-week action plan with daily time blocks, hands-on mini-projects, and self-test milestones.`;
+  }
+  return `${clean} — give a clear, structured, accurate breakdown with concrete examples and actionable next steps.`;
 }
 
 export function generateCodeLocally(prompt: string): {

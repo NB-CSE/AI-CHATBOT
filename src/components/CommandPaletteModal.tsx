@@ -172,6 +172,22 @@ export function CommandPaletteModal({
         run: () => onSendPrompt('/story Signal from Kepler-442'),
       },
       {
+        id: 'prompt-chart',
+        label: 'Run /chart interactive data visualizer',
+        category: 'Prompt',
+        hint: 'Bar/Line/Donut',
+        icon: <Sparkles size={15} />,
+        run: () => onSendPrompt('/chart Study Retention'),
+      },
+      {
+        id: 'prompt-game',
+        label: 'Play /game Code Bug Hunter',
+        category: 'Prompt',
+        hint: 'Mini-Game',
+        icon: <Sparkles size={15} />,
+        run: () => onSendPrompt('/game 0'),
+      },
+      {
         id: 'prompt-quiz',
         label: 'Run /quiz dsa right in chat',
         category: 'Prompt',

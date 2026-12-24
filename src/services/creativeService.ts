@@ -538,3 +538,240 @@ export class FocusAudioEngine {
 }
 
 export const focusAudioEngine = new FocusAudioEngine();
+
+export interface ChartPoint {
+  label: string;
+  value: number;
+  color: string;
+}
+
+export interface ChartSpec {
+  title: string;
+  subtitle: string;
+  defaultMode: 'bar' | 'line' | 'donut';
+  points: ChartPoint[];
+}
+
+export function generateChartSpec(rawInput: string, docs: DocumentItem[] = []): ChartSpec {
+  const clean = rawInput.trim();
+
+  // Extract optional title prefix before ":" when inline key=val data exists
+  const colonIdx = clean.indexOf(':');
+  const titleCandidate = colonIdx > 0 && colonIdx < 48 ? clean.slice(0, colonIdx).trim() : '';
+  const dataSegment = colonIdx > 0 ? clean.slice(colonIdx + 1) : clean;
+
+  // Match inline pairs like "Jan=42, Feb=58, Mar=91" or "React 78, Vue 42"
+  const pairRegex = /([A-Za-z0-9_-]{1,18})\s*(?:=|:|\s)\s*(-?\d+(?:\.\d+)?)/g;
+  const parsed: ChartPoint[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = pairRegex.exec(dataSegment)) !== null) {
+    const val = Number(m[2]);
+    if (Number.isFinite(val)) {
+      parsed.push({
+        label: m[1],
+        value: Math.max(0, val),
+        color: BRANCH_COLORS[parsed.length % BRANCH_COLORS.length],
+      });
+    }
+  }
+
+  if (parsed.length >= 2) {
+    return {
+      title: titleCandidate || 'Interactive Data Chart',
+      subtitle: `${parsed.length} data points · Switch views below`,
+      defaultMode: 'bar',
+      points: parsed.slice(0, 8),
+    };
+  }
+
+  // Parse attached CSV numeric column automatically
+  const csvDoc = docs.find((d) => d.ext === 'csv');
+  if (csvDoc) {
+    const lines = csvDoc.textContent.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length >= 2) {
+      const csvPoints: ChartPoint[] = [];
+      for (let i = 1; i < Math.min(lines.length, 9); i += 1) {
+        const cols = lines[i].split(',').map((c) => c.trim());
+        const num = Number(cols[1]);
+        if (cols[0] && Number.isFinite(num)) {
+          csvPoints.push({
+            label: cols[0].slice(0, 14),
+            value: Math.max(0, num),
+            color: BRANCH_COLORS[csvPoints.length % BRANCH_COLORS.length],
+          });
+        }
+      }
+      if (csvPoints.length >= 2) {
+        return {
+          title: `CSV Insights: ${csvDoc.name}`,
+          subtitle: `Visualized from ${csvPoints.length} rows`,
+          defaultMode: 'bar',
+          points: csvPoints,
+        };
+      }
+    }
+  }
+
+  const lower = clean.toLowerCase();
+  if (lower.includes('study') || lower.includes('recall') || lower.includes('learning')) {
+    return {
+      title: 'Study Retention by Technique (%)',
+      subtitle: 'Active vs Passive Learning Comparison',
+      defaultMode: 'bar',
+      points: [
+        { label: 'Re-reading', value: 24, color: BRANCH_COLORS[4] },
+        { label: 'Highlighting', value: 30, color: BRANCH_COLORS[5] },
+        { label: 'Mind-Mapping', value: 64, color: BRANCH_COLORS[2] },
+        { label: 'Active Recall', value: 82, color: BRANCH_COLORS[0] },
+        { label: 'Spaced Rep', value: 91, color: BRANCH_COLORS[1] },
+      ],
+    };
+  }
+
+  return {
+    title: clean || 'Developer Productivity Boost with AI (%)',
+    subtitle: 'Interactive Bar · Line · Donut Explorer',
+    defaultMode: 'bar',
+    points: [
+      { label: 'Boilerplate', value: 78, color: BRANCH_COLORS[0] },
+      { label: 'Debugging', value: 64, color: BRANCH_COLORS[1] },
+      { label: 'Unit Tests', value: 72, color: BRANCH_COLORS[2] },
+      { label: 'Docs Q&A', value: 86, color: BRANCH_COLORS[3] },
+      { label: 'Refactoring', value: 59, color: BRANCH_COLORS[5] },
+    ],
+  };
+}
+
+export interface BugHuntChallengeSpec {
+  roundIndex: number;
+  title: string;
+  language: string;
+  lines: string[];
+  bugLineIndex: number;
+  hint: string;
+  explanation: string;
+}
+
+const BUG_HUNT_POOL: Array<Omit<BugHuntChallengeSpec, 'roundIndex'>> = [
+  {
+    title: 'Silent HTTP Error in fetch()',
+    language: 'TypeScript',
+    lines: [
+      'async function getUser(id: string) {',
+      '  const res = await fetch(`/api/users/${id}`);',
+      '  const data = await res.json();',
+      '  return data.name ?? "Guest";',
+      '}',
+    ],
+    bugLineIndex: 2,
+    hint: 'What happens if the server responds with HTTP 404 or 500?',
+    explanation:
+      'fetch() does not reject on 4xx/5xx HTTP errors! You must check `if (!res.ok) throw new Error(...)` before calling `res.json()`.',
+  },
+  {
+    title: 'Mutable Default Argument Trap',
+    language: 'Python',
+    lines: [
+      'def add_tag(tag, bucket=[]):',
+      '    bucket.append(tag)',
+      '    return bucket',
+      '',
+      'print(add_tag("ai"), add_tag("ml"))',
+    ],
+    bugLineIndex: 0,
+    hint: 'Watch how Python evaluates default values when defining the function.',
+    explanation:
+      'Default list `bucket=[]` is created once at function definition time and shared across calls! Use `bucket=None` and initialize `bucket = []` inside.',
+  },
+  {
+    title: 'React Stale Closure Counter',
+    language: 'TSX',
+    lines: [
+      'function incrementTwice() {',
+      '  setCount(count + 1);',
+      '  setCount(count + 1);',
+      '}',
+    ],
+    bugLineIndex: 2,
+    hint: 'Both updates read the same render snapshot of `count`.',
+    explanation:
+      'Calling `setCount(count + 1)` twice batches with the stale `count`. Use functional updaters: `setCount(c => c + 1)`.',
+  },
+  {
+    title: 'SQL Aggregate Filter Mistake',
+    language: 'SQL',
+    lines: [
+      'SELECT user_id, COUNT(*) AS orders',
+      'FROM orders',
+      'WHERE COUNT(*) > 5',
+      'GROUP BY user_id;',
+    ],
+    bugLineIndex: 2,
+    hint: 'Can WHERE inspect grouped totals before GROUP BY runs?',
+    explanation:
+      '`WHERE` filters rows before grouping; aggregate conditions like `COUNT(*) > 5` belong in a `HAVING` clause after `GROUP BY`.',
+  },
+  {
+    title: 'Binary Search Midpoint Overflow',
+    language: 'JavaScript',
+    lines: [
+      'let left = 0, right = arr.length - 1;',
+      'while (left < right) {',
+      '  const mid = Math.floor((left + right) / 2);',
+      '  if (arr[mid] === target) return mid;',
+      '  if (arr[mid] < target) left = mid + 1; else right = mid - 1;',
+      '}',
+    ],
+    bugLineIndex: 1,
+    hint: 'Check what happens when `target` sits at the single remaining element where `left === right`.',
+    explanation:
+      '`while (left < right)` skips checking `left === right`! Use `while (left <= right)` so single-element ranges are checked cleanly.',
+  },
+];
+
+export function generateBugHuntChallenge(roundOffset = 0): BugHuntChallengeSpec {
+  const idx = ((roundOffset % BUG_HUNT_POOL.length) + BUG_HUNT_POOL.length) % BUG_HUNT_POOL.length;
+  return {
+    roundIndex: idx,
+    ...BUG_HUNT_POOL[idx],
+  };
+}
+
+export function downloadSvgAsPng(
+  svgMarkup: string,
+  filename: string,
+  width = 1280,
+  height = 720,
+): void {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return;
+  const svgBlob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(svgBlob);
+  const img = new Image();
+
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#0b0c0f';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob((pngBlob) => {
+        if (pngBlob) {
+          const pngUrl = URL.createObjectURL(pngBlob);
+          const a = document.createElement('a');
+          a.href = pngUrl;
+          a.download = `${filename}.png`;
+          a.click();
+          URL.revokeObjectURL(pngUrl);
+        }
+        URL.revokeObjectURL(url);
+      }, 'image/png');
+    } else {
+      URL.revokeObjectURL(url);
+    }
+  };
+  img.onerror = () => URL.revokeObjectURL(url);
+  img.src = url;
+}

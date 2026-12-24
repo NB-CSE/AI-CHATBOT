@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Download,
+  ExternalLink,
   FileArchive,
   Play,
   Sparkles,
@@ -215,6 +216,26 @@ export function CodeStudioView({
     }
   };
 
+  const openPreviewInNewTab = () => {
+    const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${project.name}</title>
+  <style>\n${project.css}\n  </style>
+</head>
+<body>
+${project.html}
+  <script>\n${project.js.replace(/<\/script>/gi, '<\\/script>')}\n  </script>
+</body>
+</html>`;
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+  };
+
   const downloadHtmlBundle = () => {
     const html = `<!doctype html>
 <html lang="en">
@@ -270,6 +291,9 @@ ${project.html}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn" onClick={() => setRunCounter((c) => c + 1)}>
             <Play size={14} /> Run Preview
+          </button>
+          <button type="button" className="btn" onClick={openPreviewInNewTab}>
+            <ExternalLink size={14} /> Popout Tab
           </button>
           <button type="button" className="btn" onClick={handleExplainCode} disabled={aiBusy}>
             <Sparkles size={14} /> Explain Code

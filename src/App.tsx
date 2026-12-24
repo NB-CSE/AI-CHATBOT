@@ -45,7 +45,7 @@ import {
   DEFAULT_TWIN,
 } from './data/defaults';
 import { streamAuraMindResponse } from './services/aiService';
-import { GenerativeArtSpec } from './services/creativeService';
+import { focusAudioEngine, GenerativeArtSpec } from './services/creativeService';
 import { clearAllAuraMindStorage, loadState, saveState } from './services/storage';
 import {
   AmbientVibe,
@@ -126,6 +126,7 @@ export function App() {
     return () => {
       mountedRef.current = false;
       abortRef.current?.abort();
+      focusAudioEngine.stop();
     };
   }, []);
 
@@ -437,6 +438,7 @@ export function App() {
 
   const handleResetAll = () => {
     clearAllAuraMindStorage();
+    focusAudioEngine.stop();
     setTwin(DEFAULT_TWIN);
     setKnowledgeBase(DEFAULT_KNOWLEDGE_BASE);
     setFolders(DEFAULT_FOLDERS);

@@ -1409,3 +1409,52 @@ a {
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
 }
+
+.bug-hunt-code {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #090d16;
+  border: 1px solid var(--border-subtle);
+}
+
+.bug-hunt-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  text-align: left;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.bug-hunt-line:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--accent);
+}
+
+.bug-hunt-line.correct {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: var(--success);
+}
+
+.bug-hunt-line.wrong {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: var(--danger);
+}
+
+.bug-line-num {
+  min-width: 18px;
+  color: #64748b;
+  font-size: 11px;
+  text-align: right;
+  user-select: none;
+}

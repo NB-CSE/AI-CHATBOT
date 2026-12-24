@@ -1,9 +1,10 @@
 import DOMPurify from 'dompurify';
-import { Download, Headphones, Palette, RefreshCw, Send, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Download, Headphones, Image as ImageIcon, Palette, RefreshCw, Send, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ART_PALETTES,
   ArtStyle,
+  downloadSvgAsPng,
   focusAudioEngine,
   FocusSoundPreset,
   generateArtSpec,
@@ -136,7 +137,16 @@ export function CreativeStudioView({ initialArt, onSendCreativePrompt }: Creativ
             <RefreshCw size={13} /> Remix Seed
           </button>
           <button type="button" className="btn btn-sm" onClick={downloadArtSvg}>
-            <Download size={13} /> Export SVG
+            <Download size={13} /> SVG
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() =>
+              downloadSvgAsPng(safeSvg, `auramind-studio-${artSpec.style}-${artSpec.seed}`)
+            }
+          >
+            <ImageIcon size={13} /> HD PNG
           </button>
           <button
             type="button"
@@ -219,6 +229,20 @@ export function CreativeStudioView({ initialArt, onSendCreativePrompt }: Creativ
             onClick={() => onSendCreativePrompt('/debate Will AI replace software engineers?')}
           >
             🎙️ AI Debate
+          </button>
+          <button
+            type="button"
+            className="smart-chip"
+            onClick={() => onSendCreativePrompt('/chart Study Retention')}
+          >
+            📊 Visual Chart
+          </button>
+          <button
+            type="button"
+            className="smart-chip"
+            onClick={() => onSendCreativePrompt('/game 0')}
+          >
+            🐛 Bug Hunt Game
           </button>
         </div>
       </div>

@@ -1,8 +1,23 @@
 import DOMPurify from 'dompurify';
-import { Download, GitFork, Network, Palette, RefreshCw, Sparkles, Swords } from 'lucide-react';
+import {
+  BarChart3,
+  Bug,
+  Download,
+  GitFork,
+  HelpCircle,
+  Image as ImageIcon,
+  Network,
+  Palette,
+  RefreshCw,
+  Sparkles,
+  Swords,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   ArenaSpec,
+  BugHuntChallengeSpec,
+  ChartSpec,
+  downloadSvgAsPng,
   GenerativeArtSpec,
   MindMapSpec,
   renderArtSvgMarkup,
@@ -15,11 +30,13 @@ export interface ParsedArtifacts {
   art?: GenerativeArtSpec;
   story?: StoryTurnSpec;
   arena?: ArenaSpec;
+  chart?: ChartSpec;
+  game?: BugHuntChallengeSpec;
 }
 
 export function extractCreativeArtifacts(markdown: string): ParsedArtifacts {
   const result: ParsedArtifacts = { cleanMarkdown: markdown };
-  const regex = /```auramind-(mindmap|art|story|arena)\s*\n([\s\S]*?)```/g;
+  const regex = /```auramind-(mindmap|art|story|arena|chart|game)\s*\n([\s\S]*?)```/g;
 
   result.cleanMarkdown = markdown
     .replace(regex, (_full, kind: string, rawJson: string) => {
@@ -29,6 +46,8 @@ export function extractCreativeArtifacts(markdown: string): ParsedArtifacts {
         else if (kind === 'art') result.art = parsed as GenerativeArtSpec;
         else if (kind === 'story') result.story = parsed as StoryTurnSpec;
         else if (kind === 'arena') result.arena = parsed as ArenaSpec;
+        else if (kind === 'chart') result.chart = parsed as ChartSpec;
+        else if (kind === 'game') result.game = parsed as BugHuntChallengeSpec;
       } catch {
         // Leave partial block untouched while still streaming
         return _full;
@@ -42,9 +61,13 @@ export function extractCreativeArtifacts(markdown: string): ParsedArtifacts {
 
 export function formatStreamingWithArtifacts(streamingMarkdown: string): string {
   return streamingMarkdown.replace(
-    /```auramind-(mindmap|art|story|arena)[\s\S]*$/g,
+    /```auramind-(mindmap|art|story|arena|chart|game)[\s\S]*$/g,
     '\n_✨ Synthesizing interactive creative card..._',
   );
+}
+
+function trimSvgLabel(text: string, maxLen: number): string {
+  return text.length > maxLen ? `${text.slice(0, maxLen - 1)}…` : text;
 }
 
 function downloadSvgString(svg: string, filename: string) {
@@ -134,7 +157,8 @@ function MindMapArtifactCard({
           ))}
 
           <g transform={`translate(${cx}, ${cy})`}>
-            <rect x="-86" y="-23" width="172" height="46" rx="14" fill="var(--accent)" />
+            <title>{spec.center}</title>
+            <rect x="-98" y="-23" width="196" height="46" rx="14" fill="var(--accent)" />
             <text
               x="0"
               y="5"
@@ -143,7 +167,7 @@ function MindMapArtifactCard({
               fontSize="13"
               fontWeight="800"
             >
-              {spec.center.slice(0, 20)}
+              {trimSvgLabel(spec.center, 22)}
             </text>
           </g>
 
@@ -158,10 +182,11 @@ function MindMapArtifactCard({
                 }
               }}
             >
+              <title>{n.title}</title>
               <rect
-                x="-78"
+                x="-82"
                 y="-19"
-                width="156"
+                width="164"
                 height="38"
                 rx="10"
                 fill="var(--bg-elevated)"
@@ -176,7 +201,7 @@ function MindMapArtifactCard({
                 fontSize="12"
                 fontWeight="600"
               >
-                {n.title.slice(0, 20)}
+                {trimSvgLabel(n.title, 20)}
               </text>
             </g>
           ))}
@@ -250,7 +275,7 @@ function GenerativeArtArtifactCard({
           )}
           <button
             type="button"
-            className="btn btn-sm btn-primary"
+            className="btn btn-sm"
             onClick={() =>
               downloadSvgString(
                 safeSvg,
@@ -258,7 +283,19 @@ function GenerativeArtArtifactCard({
               )
             }
           >
-            <Download size={12} /> Download SVG
+            <Download size={12} /> SVG
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={() =>
+              downloadSvgAsPng(
+                safeSvg,
+                `auramind-art-${spec.style}-${spec.seed}`,
+              )
+            }
+          >
+            <ImageIcon size={12} /> PNG
           </button>
         </div>
       </div>
@@ -271,20 +308,251 @@ function GenerativeArtArtifactCard({
   );
 }
 
+function ChartArtifactCard({ spec }: { spec: ChartSpec }) {
+  const [viewMode, setViewMode] = useState<'bar' | 'line' | 'donut'>(spec.defaultMode);
+  const maxVal = Math.max(...spec.points.map((p) => p.value), 1);
+  const total = spec.points.reduce((acc, p) => acc + p.value, 0) || 1;
+
+  const w = 560;
+  const h = 230;
+  const padX = 48;
+  const barSlot = (w - padX * 2) / Math.max(spec.points.length, 1);
+
+  return (
+    <div className="artifact-card">
+      <div className="artifact-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <BarChart3 size={16} color="var(--accent-text)" />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>{spec.title}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{spec.subtitle}</div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 4 }}>
+          {(['bar', 'line', 'donut'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              className={`btn btn-sm ${viewMode === m ? 'btn-primary' : ''}`}
+              onClick={() => setViewMode(m)}
+            >
+              {m === 'bar' ? 'Bar' : m === 'line' ? 'Trend' : 'Donut'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mindmap-svg-wrap">
+        {viewMode === 'donut' ? (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 20, flexWrap: 'wrap', padding: '12px 6px' }}>
+            <svg width="170" height="170" viewBox="0 0 170 170" role="img" aria-label={`Donut chart for ${spec.title}`}>
+              {(() => {
+                const r = 62;
+                const circ = 2 * Math.PI * r;
+                let offset = 0;
+                return spec.points.map((pt, i) => {
+                  const seg = (pt.value / total) * circ;
+                  const el = (
+                    <circle
+                      key={i}
+                      cx="85"
+                      cy="85"
+                      r={r}
+                      fill="transparent"
+                      stroke={pt.color}
+                      strokeWidth="22"
+                      strokeDasharray={`${seg} ${circ - seg}`}
+                      strokeDashoffset={-offset}
+                      transform="rotate(-90 85 85)"
+                    />
+                  );
+                  offset += seg;
+                  return el;
+                });
+              })()}
+              <text x="85" y="82" textAnchor="middle" fill="var(--text-primary)" fontSize="15" fontWeight="800">
+                {Math.round(total)}
+              </text>
+              <text x="85" y="100" textAnchor="middle" fill="var(--text-muted)" fontSize="11">
+                Total
+              </text>
+            </svg>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {spec.points.map((pt, idx) => (
+                <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+                  <span style={{ width: 10, height: 10, borderRadius: 99, background: pt.color }} />
+                  <span style={{ color: 'var(--text-secondary)' }}>{pt.label}:</span>
+                  <strong>{pt.value}</strong>
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    ({Math.round((pt.value / total) * 100)}%)
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <svg viewBox={`0 0 ${w} ${h}`} className="mindmap-svg" role="img" aria-label={`Chart for ${spec.title}`}>
+            <line x1={padX} y1={h - 36} x2={w - padX} y2={h - 36} stroke="var(--border-strong)" strokeWidth="1" />
+            {viewMode === 'bar' ? (
+              spec.points.map((pt, idx) => {
+                const bw = Math.min(44, barSlot * 0.62);
+                const bh = Math.max(6, (pt.value / maxVal) * (h - 76));
+                const x = padX + idx * barSlot + (barSlot - bw) / 2;
+                const y = h - 36 - bh;
+                return (
+                  <g key={idx}>
+                    <rect x={x} y={y} width={bw} height={bh} rx="6" fill={pt.color} opacity="0.88" />
+                    <text x={x + bw / 2} y={y - 6} textAnchor="middle" fill="var(--text-primary)" fontSize="11" fontWeight="700">
+                      {pt.value}
+                    </text>
+                    <text x={x + bw / 2} y={h - 16} textAnchor="middle" fill="var(--text-secondary)" fontSize="11">
+                      {trimSvgLabel(pt.label, 11)}
+                    </text>
+                  </g>
+                );
+              })
+            ) : (
+              (() => {
+                const coords = spec.points.map((pt, idx) => ({
+                  pt,
+                  x: padX + idx * barSlot + barSlot / 2,
+                  y: h - 36 - (pt.value / maxVal) * (h - 76),
+                }));
+                const polyPts = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+                const areaPts = `${coords[0].x},${h - 36} ${polyPts} ${coords[coords.length - 1].x},${h - 36}`;
+                return (
+                  <>
+                    <polygon points={areaPts} fill="var(--accent-soft)" />
+                    <polyline points={polyPts} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                    {coords.map((c, idx) => (
+                      <g key={idx}>
+                        <circle cx={c.x} cy={c.y} r="5" fill={c.pt.color} stroke="#0b0c0f" strokeWidth="2" />
+                        <text x={c.x} y={c.y - 10} textAnchor="middle" fill="var(--text-primary)" fontSize="11" fontWeight="700">
+                          {c.pt.value}
+                        </text>
+                        <text x={c.x} y={h - 16} textAnchor="middle" fill="var(--text-secondary)" fontSize="11">
+                          {trimSvgLabel(c.pt.label, 11)}
+                        </text>
+                      </g>
+                    ))}
+                  </>
+                );
+              })()
+            )}
+          </svg>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function BugHuntGameCard({
+  spec,
+  disabled,
+  onSendPrompt,
+}: {
+  spec: BugHuntChallengeSpec;
+  disabled?: boolean;
+  onSendPrompt: (prompt: string) => void;
+}) {
+  const [pickedLine, setPickedLine] = useState<number | null>(null);
+  const [showHint, setShowHint] = useState(false);
+
+  const solved = pickedLine === spec.bugLineIndex;
+
+  return (
+    <div className="artifact-card">
+      <div className="artifact-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Bug size={16} color="var(--accent-text)" />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>Code Bug Hunter: {spec.title}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {spec.language} · Click the line containing the bug
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => setShowHint((h) => !h)}
+        >
+          <HelpCircle size={12} /> {showHint ? 'Hide Hint' : 'Hint'}
+        </button>
+      </div>
+
+      {showHint && (
+        <div className="status-banner success" style={{ marginBottom: 10 }}>
+          <strong>Hint:</strong> {spec.hint}
+        </div>
+      )}
+
+      <div className="bug-hunt-code">
+        {spec.lines.map((lineText, idx) => {
+          const isBug = idx === spec.bugLineIndex;
+          const isPicked = pickedLine === idx;
+          let cls = 'bug-hunt-line';
+          if (pickedLine !== null && isBug) cls += ' correct';
+          else if (isPicked && !isBug) cls += ' wrong';
+
+          return (
+            <button
+              key={idx}
+              type="button"
+              disabled={pickedLine !== null}
+              className={cls}
+              onClick={() => setPickedLine(idx)}
+            >
+              <span className="bug-line-num">{idx + 1}</span>
+              <code>{lineText || ' '}</code>
+            </button>
+          );
+        })}
+      </div>
+
+      {pickedLine !== null && (
+        <div
+          className={`status-banner ${solved ? 'success' : 'error'}`}
+          style={{ marginTop: 10, marginBottom: 0, flexDirection: 'column', alignItems: 'flex-start' }}
+        >
+          <div>
+            <strong>{solved ? 'Sharp eyes — Bug Caught!' : `Close! Bug was on Line ${spec.bugLineIndex + 1}:`}</strong>{' '}
+            {spec.explanation}
+          </div>
+          <button
+            type="button"
+            disabled={disabled}
+            className="btn btn-sm btn-primary"
+            style={{ marginTop: 6 }}
+            onClick={() => onSendPrompt(`/game ${spec.roundIndex + 1}`)}
+          >
+            Next Challenge →
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ChatArtifactCards({
   artifacts,
   disabled,
   onSendPrompt,
   onRemixInCreativeLab,
 }: ChatArtifactCardsProps) {
-  const { mindMap, art, story, arena } = artifacts;
-  if (!mindMap && !art && !story && !arena) return null;
+  const { mindMap, art, story, arena, chart, game } = artifacts;
+  if (!mindMap && !art && !story && !arena && !chart && !game) return null;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 10 }}>
       {mindMap && (
         <MindMapArtifactCard spec={mindMap} disabled={disabled} onSendPrompt={onSendPrompt} />
       )}
+
+      {chart && <ChartArtifactCard spec={chart} />}
+
+      {game && <BugHuntGameCard spec={game} disabled={disabled} onSendPrompt={onSendPrompt} />}
 
       {art && (
         <GenerativeArtArtifactCard
