@@ -12,7 +12,7 @@ export interface MindMapSpec {
   branches: MindMapBranch[];
 }
 
-export type ArtStyle = 'nebula' | 'mandala' | 'cityscape' | 'mountain' | 'neural';
+export type ArtStyle = 'nebula' | 'mandala' | 'cityscape' | 'mountain' | 'neural' | 'aurora';
 
 export interface ArtPalette {
   id: string;
@@ -196,12 +196,27 @@ export function generateMindMapSpec(topicRaw: string, docs: DocumentItem[] = [])
   };
 }
 
+export function trimSvgLabel(text: string, maxLen: number): string {
+  return text.length > maxLen ? `${text.slice(0, maxLen - 1)}…` : text;
+}
+
+export function escapeSvgText(text: string): string {
+  return text.replace(/[<>&"']/g, (ch) => {
+    if (ch === '<') return '&lt;';
+    if (ch === '>') return '&gt;';
+    if (ch === '&') return '&amp;';
+    if (ch === '"') return '&quot;';
+    return '&#39;';
+  });
+}
+
 export function pickArtStyleFromPrompt(prompt: string): ArtStyle {
   const lower = prompt.toLowerCase();
+  if (/(aurora|northern|ribbon|wave|stream|prism)/.test(lower)) return 'aurora';
   if (/(city|cyber|neon|skyline|tower|street|futuristic)/.test(lower)) return 'cityscape';
   if (/(mandala|sacred|lotus|geometric|symmetry|flower|zen)/.test(lower)) return 'mandala';
   if (/(mountain|nature|sunrise|sunset|hill|forest|landscape|moon)/.test(lower)) return 'mountain';
-  if (/(neural|brain|wave|pulse|sound|signal|quantum|ai|data)/.test(lower)) return 'neural';
+  if (/(neural|brain|sound|signal|quantum|ai|data)/.test(lower)) return 'neural';
   return 'nebula';
 }
 
@@ -220,10 +235,11 @@ export function generateArtSpec(
   };
 }
 
-export function renderArtSvgMarkup(spec: GenerativeArtSpec): string {
+export function renderArtSvgMarkup(spec: GenerativeArtSpec, uidSuffix = ''): string {
   const palette = ART_PALETTES.find((p) => p.id === spec.paletteId) ?? ART_PALETTES[0];
   const rand = seededRand(spec.seed);
   const layers: string[] = [];
+  const gradId = `bg-${spec.seed}${uidSuffix ? `-${uidSuffix.replace(/[^a-zA-Z0-9_-]/g, '')}` : ''}`;
 
   // Subtle starfield / particle dust shared across all art compositions
   for (let i = 0; i < 36; i += 1) {
@@ -234,7 +250,17 @@ export function renderArtSvgMarkup(spec: GenerativeArtSpec): string {
     layers.push(`<circle cx="${x}" cy="${y}" r="${r}" fill="#ffffff" opacity="${op}" />`);
   }
 
-  if (spec.style === 'cityscape') {
+  if (spec.style === 'aurora') {
+    for (let wave = 0; wave < 4; wave += 1) {
+      const baseY = 95 + wave * 34;
+      const amp = 28 + Math.round(rand() * 34);
+      const col = wave % 2 === 0 ? palette.secondary : palette.primary;
+      const d = `M 0 ${baseY} C 160 ${baseY - amp}, 320 ${baseY + amp}, 480 ${baseY - amp * 0.7} S 600 ${baseY + amp * 0.5}, 640 ${baseY - 12} L 640 360 L 0 360 Z`;
+      layers.push(`<path d="${d}" fill="${col}" opacity="${(0.14 + wave * 0.04).toFixed(2)}" />`);
+      layers.push(`<path d="M 0 ${baseY} C 160 ${baseY - amp}, 320 ${baseY + amp}, 480 ${baseY - amp * 0.7} S 600 ${baseY + amp * 0.5}, 640 ${baseY - 12}" fill="none" stroke="${col}" stroke-width="1.8" stroke-opacity="0.58" />`);
+    }
+    layers.push(`<circle cx="${140 + Math.round(rand() * 360)}" cy="82" r="24" fill="${palette.glow}" opacity="0.28" />`);
+  } else if (spec.style === 'cityscape') {
     layers.push(`<circle cx="495" cy="95" r="46" fill="${palette.primary}" opacity="0.88" />`);
     layers.push(`<circle cx="495" cy="95" r="78" fill="${palette.glow}" opacity="0.16" />`);
     for (let x = 20; x < 620; x += 42) {
@@ -314,14 +340,15 @@ export function renderArtSvgMarkup(spec: GenerativeArtSpec): string {
 
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
   <defs>
-    <linearGradient id="bg-${spec.seed}" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="${palette.bg1}" />
       <stop offset="100%" stop-color="${palette.bg2}" />
     </linearGradient>
   </defs>
-  <rect width="640" height="360" fill="url(#bg-${spec.seed})" />
+  <rect width="640" height="360" fill="${palette.bg1}" />
+  <rect width="640" height="360" fill="url(#${gradId})" />
   ${layers.join('\n  ')}
-  <text x="20" y="340" font-family="Inter, sans-serif" font-size="11" fill="#ffffff" opacity="0.55">${spec.prompt.replace(/[<>&]/g, '').slice(0, 48)}</text>
+  <text x="20" y="340" font-family="Inter, sans-serif" font-size="11" fill="#ffffff" opacity="0.55">${escapeSvgText(spec.prompt).slice(0, 48)}</text>
 </svg>`;
 }
 
@@ -535,6 +562,49 @@ export class FocusAudioEngine {
       this.gainNode.gain.value = Math.max(0, Math.min(0.5, vol));
     }
   }
+
+  private ensureContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!this.ctx) {
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+    return this.ctx;
+  }
+
+  public playTone(
+    freqHz: number,
+    durationSec = 0.22,
+    peakGain = 0.12,
+    type: OscillatorType = 'triangle',
+    delaySec = 0,
+  ): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime + delaySec;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqHz, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.001, peakGain), now + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + durationSec + 0.02);
+  }
+
+  public playBell(): void {
+    this.playTone(587.33, 0.35, 0.14, 'sine', 0);
+    this.playTone(880, 0.55, 0.12, 'sine', 0.14);
+  }
 }
 
 export const focusAudioEngine = new FocusAudioEngine();
@@ -735,6 +805,173 @@ export function generateBugHuntChallenge(roundOffset = 0): BugHuntChallengeSpec 
     roundIndex: idx,
     ...BUG_HUNT_POOL[idx],
   };
+}
+
+export interface MusicTrackRow {
+  note: string;
+  freq: number;
+  steps: boolean[];
+}
+
+export interface MusicPatternSpec {
+  title: string;
+  mood: string;
+  bpm: number;
+  waveform: 'triangle' | 'sine' | 'sawtooth';
+  rows: MusicTrackRow[];
+}
+
+export function generateMusicPattern(promptRaw: string): MusicPatternSpec {
+  const clean = promptRaw.trim() || 'Lo-Fi Obsidian Chill';
+  const lower = clean.toLowerCase();
+
+  if (/(cyber|synth|neon|bass|techno|fast|gaming)/.test(lower)) {
+    return {
+      title: clean,
+      mood: 'Cyberpunk Basswave · 118 BPM',
+      bpm: 118,
+      waveform: 'sawtooth',
+      rows: [
+        { note: 'A4', freq: 440, steps: [true, false, true, false, true, false, true, false] },
+        { note: 'E4', freq: 329.63, steps: [false, true, false, false, false, true, false, true] },
+        { note: 'C4', freq: 261.63, steps: [true, false, false, true, true, false, false, false] },
+        { note: 'A2', freq: 110, steps: [true, false, true, false, true, false, true, true] },
+      ],
+    };
+  }
+
+  if (/(cosmic|space|ambient|meditat|calm|galaxy|sleep)/.test(lower)) {
+    return {
+      title: clean,
+      mood: 'Cosmic Shimmer Bells · 84 BPM',
+      bpm: 84,
+      waveform: 'sine',
+      rows: [
+        { note: 'D5', freq: 587.33, steps: [true, false, false, false, true, false, false, false] },
+        { note: 'A4', freq: 440, steps: [false, false, true, false, false, false, true, false] },
+        { note: 'F#4', freq: 369.99, steps: [false, true, false, false, false, true, false, false] },
+        { note: 'D3', freq: 146.83, steps: [true, false, false, false, false, false, true, false] },
+      ],
+    };
+  }
+
+  return {
+    title: clean,
+    mood: 'Lo-Fi Coding Chill · 94 BPM',
+    bpm: 94,
+    waveform: 'triangle',
+    rows: [
+      { note: 'E5', freq: 659.25, steps: [true, false, false, true, false, false, true, false] },
+      { note: 'B4', freq: 493.88, steps: [false, true, false, false, true, false, false, true] },
+      { note: 'G4', freq: 392, steps: [true, false, true, false, false, true, false, false] },
+      { note: 'C3', freq: 130.81, steps: [true, false, false, false, true, false, false, false] },
+    ],
+  };
+}
+
+export interface PaletteSwatch {
+  role: string;
+  hex: string;
+}
+
+export interface ColorPaletteSpec {
+  title: string;
+  vibe: string;
+  swatches: PaletteSwatch[];
+}
+
+export function generateColorPalette(promptRaw: string): ColorPaletteSpec {
+  const clean = promptRaw.trim() || 'Obsidian Gold Luxury UI';
+  const lower = clean.toLowerCase();
+
+  if (/(cyber|neon|punk|synth|arcade|purple)/.test(lower)) {
+    return {
+      title: clean,
+      vibe: 'Electric Dark Synth UI',
+      swatches: [
+        { role: '--bg-base', hex: '#090714' },
+        { role: '--surface', hex: '#141029' },
+        { role: '--primary', hex: '#EC4899' },
+        { role: '--accent', hex: '#22D3EE' },
+        { role: '--text', hex: '#F8FAFC' },
+      ],
+    };
+  }
+
+  if (/(matcha|emerald|forest|nature|green|eco)/.test(lower)) {
+    return {
+      title: clean,
+      vibe: 'Organic Emerald Contrast',
+      swatches: [
+        { role: '--bg-base', hex: '#07110E' },
+        { role: '--surface', hex: '#0F221C' },
+        { role: '--primary', hex: '#10B981' },
+        { role: '--accent', hex: '#A3E635' },
+        { role: '--text', hex: '#ECFDF5' },
+      ],
+    };
+  }
+
+  if (/(sunset|solar|rose|warm|coral|peach)/.test(lower)) {
+    return {
+      title: clean,
+      vibe: 'Warm Solar Horizon',
+      swatches: [
+        { role: '--bg-base', hex: '#140B09' },
+        { role: '--surface', hex: '#241411' },
+        { role: '--primary', hex: '#FB7185' },
+        { role: '--accent', hex: '#FBBF24' },
+        { role: '--text', hex: '#FFF7ED' },
+      ],
+    };
+  }
+
+  if (/(minimal|clean|light|paper|apple|nord)/.test(lower)) {
+    return {
+      title: clean,
+      vibe: 'Crisp Studio Paper',
+      swatches: [
+        { role: '--bg-base', hex: '#F6F4EF' },
+        { role: '--surface', hex: '#FFFFFF' },
+        { role: '--primary', hex: '#18181B' },
+        { role: '--accent', hex: '#D97706' },
+        { role: '--text', hex: '#27272A' },
+      ],
+    };
+  }
+
+  return {
+    title: clean,
+    vibe: 'Obsidian Amber Precision',
+    swatches: [
+      { role: '--bg-base', hex: '#0B0C0F' },
+      { role: '--surface', hex: '#171921' },
+      { role: '--primary', hex: '#F59E0B' },
+      { role: '--accent', hex: '#10B981' },
+      { role: '--text', hex: '#F3F4F6' },
+    ],
+  };
+}
+
+export interface ChatFlashcardsSpec {
+  title: string;
+  topic: string;
+  cards: Array<{ front: string; back: string; tag: string }>;
+}
+
+const SURPRISE_PROMPTS = [
+  '/art Aurora Over Obsidian Peaks',
+  '/music Lo-Fi Coding Chill',
+  '/palette Neon Cyberpunk UI',
+  '/mindmap Generative AI Engineering',
+  '/story Signal from Kepler-442',
+  '/chart Study Retention',
+  '/game 0',
+  '/flashcards react',
+];
+
+export function pickSurprisePrompt(): string {
+  return SURPRISE_PROMPTS[Math.floor(Math.random() * SURPRISE_PROMPTS.length)];
 }
 
 export function downloadSvgAsPng(

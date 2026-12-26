@@ -126,6 +126,10 @@
   --accent-soft: rgba(236, 72, 153, 0.14);
   --accent-text: #f472b6;
 }
+[data-theme='light'][data-mode='create'] {
+  --accent: #db2777;
+  --accent-text: #be185d;
+}
 
 /* Switchable Ambient Vibes (obsidian-gold preserves default nb-cse theme) */
 [data-theme='dark'][data-vibe='emerald-matrix'] {
@@ -1457,4 +1461,84 @@ a {
   font-size: 11px;
   text-align: right;
   user-select: none;
+}
+
+/* Pocket Synth Sequencer & Color Palette Studio */
+.seq-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+}
+
+.seq-row {
+  display: grid;
+  grid-template-columns: 34px repeat(8, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+}
+
+.seq-note-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.seq-cell {
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  transition: transform 0.1s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.seq-cell.on {
+  background: var(--accent);
+  border-color: var(--accent-text);
+  box-shadow: 0 0 10px var(--accent-soft);
+}
+
+.seq-cell.playhead {
+  outline: 2px solid var(--emerald);
+  transform: scale(1.06);
+}
+
+.palette-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.palette-swatch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 5px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.palette-swatch-btn:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+
+.palette-swatch-color {
+  width: 100%;
+  height: 36px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+@media (max-width: 600px) {
+  .palette-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

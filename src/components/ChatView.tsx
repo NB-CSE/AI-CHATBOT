@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 import { SMART_PROMPTS } from '../data/defaults';
 import { enhanceUserPrompt, getSmartFollowUps, SLASH_COMMANDS } from '../services/aiService';
-import { GenerativeArtSpec } from '../services/creativeService';
+import { GenerativeArtSpec, pickSurprisePrompt } from '../services/creativeService';
 import { isSupportedDocument, parseUploadedFile } from '../services/documentService';
 import {
   ChatFolder,
@@ -116,6 +116,7 @@ export function ChatView({
   const [input, setInput] = useState('');
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [slashIndex, setSlashIndex] = useState(0);
+  const [slashNavigated, setSlashNavigated] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -144,6 +145,7 @@ export function ChatView({
   const applySlashCommand = (command: string) => {
     setInput(`${command} `);
     setSlashIndex(0);
+    setSlashNavigated(false);
     textareaRef.current?.focus();
   };
 
@@ -515,6 +517,34 @@ export function ChatView({
                 onClick={() => onSendMessage('/game 0')}
               >
                 🐛 Bug Hunt Game
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() => onSendMessage('/music Lo-Fi Coding Chill')}
+              >
+                🎹 Pocket Synth
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() => onSendMessage('/palette Cyberpunk Dark UI')}
+              >
+                🎨 Color Palette
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() => onSendMessage('/flashcards react')}
+              >
+                🃏 Flip Flashcards
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() => onSendMessage(pickSurprisePrompt())}
+              >
+                🎲 Surprise Me
               </button>
               <button
                 type="button"
@@ -992,17 +1022,20 @@ export function ChatView({
             onChange={(e) => {
               setInput(e.target.value);
               setSlashIndex(0);
+              setSlashNavigated(false);
             }}
             onKeyDown={(e) => {
               if (slashMatches.length > 0) {
                 if (e.key === 'ArrowDown') {
                   e.preventDefault();
                   setSlashIndex((i) => (i + 1) % slashMatches.length);
+                  setSlashNavigated(true);
                   return;
                 }
                 if (e.key === 'ArrowUp') {
                   e.preventDefault();
                   setSlashIndex((i) => (i - 1 + slashMatches.length) % slashMatches.length);
+                  setSlashNavigated(true);
                   return;
                 }
                 if (e.key === 'Tab') {
@@ -1011,8 +1044,19 @@ export function ChatView({
                   if (chosen) applySlashCommand(chosen.command);
                   return;
                 }
+                if (
+                  e.key === 'Enter' &&
+                  !e.shiftKey &&
+                  (slashNavigated || !SLASH_COMMANDS.some((c) => c.command === input.trim()))
+                ) {
+                  e.preventDefault();
+                  const chosen = slashMatches[Math.min(slashIndex, slashMatches.length - 1)];
+                  if (chosen) applySlashCommand(chosen.command);
+                  return;
+                }
                 if (e.key === 'Escape') {
                   setInput('');
+                  setSlashNavigated(false);
                   return;
                 }
               }
@@ -1021,7 +1065,7 @@ export function ChatView({
                 submitPrompt();
               }
             }}
-            placeholder={`Message ${twin.name} — type / for commands (/mindmap, /art, /story, /arena, /quiz)...`}
+            placeholder={`Message ${twin.name} — type / for commands (/music, /palette, /mindmap, /art, /game)...`}
           />
 
           <div className="gpt-composer-bar">

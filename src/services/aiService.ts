@@ -15,7 +15,9 @@ import {
   generateArtSpec,
   generateBugHuntChallenge,
   generateChartSpec,
+  generateColorPalette,
   generateMindMapSpec,
+  generateMusicPattern,
   generateStoryTurn,
 } from './creativeService';
 import { summarizeDocumentLocally } from './documentService';
@@ -43,6 +45,18 @@ export const SLASH_COMMANDS: SlashCommandDef[] = [
     usage: '/game [round]',
     description: 'Playable Code Bug Hunter challenge right inside chat',
     tag: 'Create',
+  },
+  {
+    command: '/music',
+    usage: '/music Lo-Fi Coding Chill',
+    description: 'Playable 8-step Pocket Synth & beat sequencer inside chat',
+    tag: 'Create',
+  },
+  {
+    command: '/palette',
+    usage: '/palette Cyberpunk Dark UI',
+    description: '5-swatch color palette with one-click Hex & CSS export',
+    tag: 'Visual',
   },
   {
     command: '/mindmap',
@@ -131,6 +145,14 @@ export interface SmartFollowUp {
 
 export function getSmartFollowUps(content: string, language: LanguageMode): SmartFollowUp[] {
   const lower = content.toLowerCase();
+
+  if (lower.includes('```auramind-music') || lower.includes('```auramind-palette')) {
+    return [
+      { label: 'Generate Synth Art', prompt: '/art Aurora Neon Pulse' },
+      { label: 'Explore Color System', prompt: '/palette Minimalist Editorial' },
+      { label: 'Play Bug Hunter', prompt: '/game 0' },
+    ];
+  }
 
   if (lower.includes('```auramind-chart') || lower.includes('```auramind-game')) {
     return [
@@ -1199,7 +1221,7 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
   // Handle interactive workspace & creative slash commands
   const trimmedPrompt = prompt.trim();
   const creativeCmd = trimmedPrompt.match(
-    /^\/(mindmap|art|imagine|story|arena|debate|chart|game)(?:\s+([\s\S]*))?$/i,
+    /^\/(mindmap|art|imagine|story|arena|debate|chart|game|music|beat|palette)(?:\s+([\s\S]*))?$/i,
   );
   if (creativeCmd) {
     const cmd = creativeCmd[1].toLowerCase();
@@ -1215,9 +1237,15 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
     } else if (cmd === 'story') {
       const turn = generateStoryTurn(arg || 'Signal from Kepler-442');
       md = `\`\`\`auramind-story\n${JSON.stringify(turn)}\n\`\`\``;
+    } else if (cmd === 'music' || cmd === 'beat') {
+      const seq = generateMusicPattern(arg || 'Lo-Fi Coding Chill');
+      md = `Interactive 8-step synth pattern ready for **${seq.title}** — click cells to compose your own groove and press **Play Beat**:\n\n\`\`\`auramind-music\n${JSON.stringify(seq)}\n\`\`\``;
+    } else if (cmd === 'palette') {
+      const pal = generateColorPalette(arg || 'Obsidian Gold UI');
+      md = `Custom UI palette for **${pal.title}** — click any color swatch to copy its Hex code or export CSS variables:\n\n\`\`\`auramind-palette\n${JSON.stringify(pal)}\n\`\`\``;
     } else if (cmd === 'chart') {
       const chart = generateChartSpec(arg, attachedDocs);
-      md = `Visualizing **${chart.title}** — switch between Bar, Line, and Donut modes or export SVG:\n\n\`\`\`auramind-chart\n${JSON.stringify(chart)}\n\`\`\``;
+      md = `Visualizing **${chart.title}** — switch between Bar, Line, and Donut modes or export SVG/PNG:\n\n\`\`\`auramind-chart\n${JSON.stringify(chart)}\n\`\`\``;
     } else if (cmd === 'game') {
       const roundOffset =
         arg && !Number.isNaN(Number(arg))
@@ -1264,11 +1292,12 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
     } else if (cmd === 'flashcards') {
       const deck =
         attachedDocs.length > 0 ? buildStudyDeckFromDocument(attachedDocs[0]) : matchStudyDeck(arg || 'react');
-      const cardsMd = deck.cards
-        .slice(0, 4)
-        .map((c, idx) => `- **Card ${idx + 1} [${c.tag}]:** ${c.front}\n  - _Answer:_ ${c.back}`)
-        .join('\n');
-      md = `### Flashcard Deck: ${deck.title}\n${cardsMd}\n\nOpen **Canvas & Tools → Study & Quiz** to flip these cards interactively and mark mastery!`;
+      const flashSpec = {
+        title: deck.title,
+        topic: deck.topic,
+        cards: deck.cards.slice(0, 6).map((c) => ({ front: c.front, back: c.back, tag: c.tag })),
+      };
+      md = `### Flashcard Deck: ${deck.title}\nClick the card below to flip between prompt and answer, or launch **Study & Quiz Studio**:\n\n\`\`\`auramind-flashcards\n${JSON.stringify(flashSpec)}\n\`\`\``;
     } else if (cmd === 'compare') {
       md = buildCompareResponse(arg || 'React vs Next.js');
     } else if (cmd === 'diagram') {

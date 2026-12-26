@@ -15,6 +15,7 @@ import {
   PanelLeftOpen,
   Pin,
   Plus,
+  RotateCcw,
   Search,
   Settings,
   Sun,
@@ -77,6 +78,7 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [focusSeconds, setFocusSeconds] = useState(25 * 60);
   const [focusRunning, setFocusRunning] = useState(false);
+  const [focusDoneBanner, setFocusDoneBanner] = useState<string | null>(null);
   const [studyLaunch, setStudyLaunch] = useState<{
     topic?: string;
     mode?: 'flashcards' | 'quiz';
@@ -522,6 +524,8 @@ export function App() {
       setFocusSeconds((prev) => {
         if (prev <= 1) {
           setFocusRunning(false);
+          focusAudioEngine.playBell();
+          setFocusDoneBanner('Pomodoro focus session complete! Great work — take a short break.');
           return 25 * 60;
         }
         return prev - 1;
@@ -931,7 +935,10 @@ export function App() {
               className={`icon-btn btn-sm ${focusRunning ? 'active' : ''}`}
               aria-label="Toggle focus timer"
               title={focusRunning ? 'Pause 25-min Focus Timer' : 'Start 25-min Focus Timer'}
-              onClick={() => setFocusRunning((r) => !r)}
+              onClick={() => {
+                setFocusDoneBanner(null);
+                setFocusRunning((r) => !r);
+              }}
             >
               <Timer size={14} />
               {(focusRunning || focusSeconds !== 25 * 60) && (
@@ -941,6 +948,22 @@ export function App() {
                 </span>
               )}
             </button>
+
+            {(focusRunning || focusSeconds !== 25 * 60) && (
+              <button
+                type="button"
+                className="icon-btn btn-sm"
+                aria-label="Reset focus timer"
+                title="Reset Focus Timer to 25:00"
+                onClick={() => {
+                  setFocusRunning(false);
+                  setFocusSeconds(25 * 60);
+                  setFocusDoneBanner(null);
+                }}
+              >
+                <RotateCcw size={13} />
+              </button>
+            )}
 
             <button
               type="button"
@@ -976,8 +999,15 @@ export function App() {
 
             <button
               type="button"
-              className={`icon-btn btn-sm ${toolPanelOpen && toolPanelTab !== 'study' ? 'active' : ''}`}
-              onClick={() => setToolPanelOpen((o) => !o)}
+              className={`icon-btn btn-sm ${toolPanelOpen && toolPanelTab !== 'study' && toolPanelTab !== 'create' ? 'active' : ''}`}
+              onClick={() => {
+                if (toolPanelOpen && toolPanelTab !== 'study' && toolPanelTab !== 'create') {
+                  setToolPanelOpen(false);
+                } else {
+                  setToolPanelTab('code');
+                  setToolPanelOpen(true);
+                }
+              }}
             >
               <Code2 size={15} /> Canvas & Tools
             </button>
@@ -1038,6 +1068,20 @@ export function App() {
             </button>
           </div>
         </header>
+
+        {focusDoneBanner && (
+          <div className="status-banner success" style={{ margin: '8px 16px 0', justifyContent: 'space-between' }}>
+            <span>🎉 {focusDoneBanner}</span>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              aria-label="Dismiss timer notification"
+              onClick={() => setFocusDoneBanner(null)}
+            >
+              <X size={13} />
+            </button>
+          </div>
+        )}
 
         <div className="gpt-body-split">
           <ChatView

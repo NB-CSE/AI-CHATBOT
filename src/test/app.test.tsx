@@ -289,4 +289,44 @@ describe('AuraMind Unified ChatGPT App integration', () => {
     fireEvent.click(suspectLine.closest('button')!);
     expect(screen.getByText(/Sharp eyes — Bug Caught!/i)).toBeInTheDocument();
   });
+
+  it('supports /music sequencer, /palette studio, /flashcards flip deck, topbar active fix, and Enter slash completion', async () => {
+    render(<App />);
+
+    // Verify Creative Lab activation does not double-activate Canvas & Tools
+    const createBtn = screen.getByRole('button', { name: /Open Creative Lab/i });
+    const canvasBtn = screen.getByRole('button', { name: /Canvas & Tools/i });
+    fireEvent.click(createBtn);
+    expect(createBtn.className).toContain('active');
+    expect(canvasBtn.className).not.toContain('active');
+    // Switching directly via Canvas & Tools opens Code Canvas without closing drawer
+    fireEvent.click(canvasBtn);
+    expect(canvasBtn.className).toContain('active');
+    expect(createBtn.className).not.toContain('active');
+
+    // Verify partial slash command autocompletes cleanly on Enter
+    const input = screen.getByLabelText('Chat prompt input') as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: '/mus' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input.value).toBe('/music ');
+
+    // Submit /music and interact with a beat pad
+    fireEvent.change(input, { target: { value: '/music Lo-Fi Coding Chill' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+    expect(await screen.findByText(/Pocket Synth: Lo-Fi Coding Chill/i, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Play Beat/i })).toBeInTheDocument();
+
+    // Submit /palette and copy swatch
+    fireEvent.change(input, { target: { value: '/palette Neon Cyberpunk UI' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+    expect(await screen.findByText(/Palette Studio: Neon Cyberpunk UI/i, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copy CSS/i })).toBeInTheDocument();
+
+    // Submit /flashcards and flip card inline
+    fireEvent.change(input, { target: { value: '/flashcards react' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+    expect(await screen.findByText(/Question · Click to reveal answer/i, {}, { timeout: 4000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Question · Click to reveal answer/i));
+    expect(screen.getByText(/Answer · Click to see prompt/i)).toBeInTheDocument();
+  });
 });

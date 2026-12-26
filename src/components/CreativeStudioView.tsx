@@ -1,6 +1,6 @@
 import DOMPurify from 'dompurify';
 import { Download, Headphones, Image as ImageIcon, Palette, RefreshCw, Send, Sparkles, Volume2, VolumeX } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   ART_PALETTES,
   ArtStyle,
@@ -9,6 +9,7 @@ import {
   FocusSoundPreset,
   generateArtSpec,
   GenerativeArtSpec,
+  pickSurprisePrompt,
   renderArtSvgMarkup,
 } from '../services/creativeService';
 
@@ -19,6 +20,7 @@ interface CreativeStudioViewProps {
 
 const ART_STYLES: Array<{ id: ArtStyle; label: string }> = [
   { id: 'nebula', label: 'Nebula' },
+  { id: 'aurora', label: 'Aurora' },
   { id: 'mandala', label: 'Mandala' },
   { id: 'cityscape', label: 'Cyber City' },
   { id: 'mountain', label: 'Mountain Dawn' },
@@ -41,6 +43,8 @@ export function CreativeStudioView({ initialArt, onSendCreativePrompt }: Creativ
   );
   const [volume, setVolume] = useState(0.16);
 
+  const uid = useId();
+
   useEffect(() => {
     if (initialArt) {
       setArtSpec(initialArt);
@@ -49,10 +53,10 @@ export function CreativeStudioView({ initialArt, onSendCreativePrompt }: Creativ
 
   const safeSvg = useMemo(
     () =>
-      DOMPurify.sanitize(renderArtSvgMarkup(artSpec), {
+      DOMPurify.sanitize(renderArtSvgMarkup(artSpec, uid), {
         USE_PROFILES: { svg: true, svgFilters: true },
       }),
-    [artSpec],
+    [artSpec, uid],
   );
 
   const handleSelectSound = (preset: FocusSoundPreset) => {
@@ -243,6 +247,27 @@ export function CreativeStudioView({ initialArt, onSendCreativePrompt }: Creativ
             onClick={() => onSendCreativePrompt('/game 0')}
           >
             🐛 Bug Hunt Game
+          </button>
+          <button
+            type="button"
+            className="smart-chip"
+            onClick={() => onSendCreativePrompt('/music Lo-Fi Coding Chill')}
+          >
+            🎹 Pocket Synth
+          </button>
+          <button
+            type="button"
+            className="smart-chip"
+            onClick={() => onSendCreativePrompt('/palette Cyberpunk Dark UI')}
+          >
+            🎨 Color Palette
+          </button>
+          <button
+            type="button"
+            className="smart-chip"
+            onClick={() => onSendCreativePrompt(pickSurprisePrompt())}
+          >
+            🎲 Surprise Me!
           </button>
         </div>
       </div>

@@ -2,26 +2,41 @@ import DOMPurify from 'dompurify';
 import {
   BarChart3,
   Bug,
+  Check,
+  Copy,
   Download,
   GitFork,
+  GraduationCap,
   HelpCircle,
   Image as ImageIcon,
+  Layers,
+  Music2,
   Network,
   Palette,
+  Play,
   RefreshCw,
+  Shuffle,
   Sparkles,
+  Square,
+  SwatchBook,
   Swords,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   ArenaSpec,
   BugHuntChallengeSpec,
   ChartSpec,
+  ChatFlashcardsSpec,
+  ColorPaletteSpec,
   downloadSvgAsPng,
+  escapeSvgText,
+  focusAudioEngine,
   GenerativeArtSpec,
   MindMapSpec,
+  MusicPatternSpec,
   renderArtSvgMarkup,
   StoryTurnSpec,
+  trimSvgLabel,
 } from '../services/creativeService';
 
 export interface ParsedArtifacts {
@@ -32,11 +47,15 @@ export interface ParsedArtifacts {
   arena?: ArenaSpec;
   chart?: ChartSpec;
   game?: BugHuntChallengeSpec;
+  music?: MusicPatternSpec;
+  palette?: ColorPaletteSpec;
+  flashcards?: ChatFlashcardsSpec;
 }
 
 export function extractCreativeArtifacts(markdown: string): ParsedArtifacts {
   const result: ParsedArtifacts = { cleanMarkdown: markdown };
-  const regex = /```auramind-(mindmap|art|story|arena|chart|game)\s*\n([\s\S]*?)```/g;
+  const regex =
+    /```auramind-(mindmap|art|story|arena|chart|game|music|palette|flashcards)\s*\n([\s\S]*?)```/g;
 
   result.cleanMarkdown = markdown
     .replace(regex, (_full, kind: string, rawJson: string) => {
@@ -48,6 +67,9 @@ export function extractCreativeArtifacts(markdown: string): ParsedArtifacts {
         else if (kind === 'arena') result.arena = parsed as ArenaSpec;
         else if (kind === 'chart') result.chart = parsed as ChartSpec;
         else if (kind === 'game') result.game = parsed as BugHuntChallengeSpec;
+        else if (kind === 'music') result.music = parsed as MusicPatternSpec;
+        else if (kind === 'palette') result.palette = parsed as ColorPaletteSpec;
+        else if (kind === 'flashcards') result.flashcards = parsed as ChatFlashcardsSpec;
       } catch {
         // Leave partial block untouched while still streaming
         return _full;
@@ -61,13 +83,9 @@ export function extractCreativeArtifacts(markdown: string): ParsedArtifacts {
 
 export function formatStreamingWithArtifacts(streamingMarkdown: string): string {
   return streamingMarkdown.replace(
-    /```auramind-(mindmap|art|story|arena|chart|game)[\s\S]*$/g,
+    /```auramind-(mindmap|art|story|arena|chart|game|music|palette|flashcards)[\s\S]*$/g,
     '\n_✨ Synthesizing interactive creative card..._',
   );
-}
-
-function trimSvgLabel(text: string, maxLen: number): string {
-  return text.length > maxLen ? `${text.slice(0, maxLen - 1)}…` : text;
 }
 
 function downloadSvgString(svg: string, filename: string) {
@@ -109,22 +127,21 @@ function MindMapArtifactCard({
     return { ...b, x, y };
   });
 
-  const exportMindMapSvg = () => {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 390" width="680" height="390">
+  const buildMindMapSvg = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 390" width="680" height="390">
       <rect width="680" height="390" fill="#0b0c0f" />
       ${nodes
         .map(
           (n) =>
-            `<path d="M ${cx} ${cy} Q ${(cx + n.x) / 2} ${cy} ${n.x.toFixed(1)} ${n.y.toFixed(1)}" stroke="${n.color}" stroke-width="2" fill="none" opacity="0.65" />
-             <rect x="${(n.x - 74).toFixed(1)}" y="${(n.y - 18).toFixed(1)}" width="148" height="36" rx="10" fill="#171921" stroke="${n.color}" />
-             <text x="${n.x.toFixed(1)}" y="${(n.y + 4).toFixed(1)}" text-anchor="middle" fill="#f3f4f6" font-family="Inter, sans-serif" font-size="12" font-weight="600">${n.title.replace(/[<>&]/g, '')}</text>`,
+            `<path d="M ${cx} ${cy} Q ${(cx + n.x) / 2} ${cy} ${n.x.toFixed(1)} ${n.y.toFixed(1)}" stroke="${n.color}" stroke-width="2.2" fill="none" opacity="0.65" />
+             <rect x="${(n.x - 82).toFixed(1)}" y="${(n.y - 19).toFixed(1)}" width="164" height="38" rx="10" fill="#171921" stroke="${n.color}" stroke-width="1.5" />
+             <text x="${n.x.toFixed(1)}" y="${(n.y + 4).toFixed(1)}" text-anchor="middle" fill="#f3f4f6" font-family="Inter, sans-serif" font-size="12" font-weight="600">${escapeSvgText(trimSvgLabel(n.title, 20))}</text>`,
         )
         .join('')}
-      <rect x="${cx - 88}" y="${cy - 24}" width="176" height="48" rx="14" fill="#f59e0b" />
-      <text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="#09090b" font-family="Inter, sans-serif" font-size="13" font-weight="800">${spec.center.slice(0, 22).replace(/[<>&]/g, '')}</text>
+      <rect x="${cx - 98}" y="${cy - 23}" width="196" height="46" rx="14" fill="#f59e0b" />
+      <text x="${cx}" y="${cy + 5}" text-anchor="middle" fill="#09090b" font-family="Inter, sans-serif" font-size="13" font-weight="800">${escapeSvgText(trimSvgLabel(spec.center, 22))}</text>
     </svg>`;
-    downloadSvgString(svg, `mindmap-${spec.center.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`);
-  };
+
+  const safeFileSlug = `mindmap-${spec.center.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
   return (
     <div className="artifact-card">
@@ -138,9 +155,22 @@ function MindMapArtifactCard({
             </div>
           </div>
         </div>
-        <button type="button" className="btn btn-sm" onClick={exportMindMapSvg}>
-          <Download size={12} /> SVG
-        </button>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => downloadSvgString(buildMindMapSvg(), safeFileSlug)}
+          >
+            <Download size={12} /> SVG
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={() => downloadSvgAsPng(buildMindMapSvg(), safeFileSlug)}
+          >
+            <ImageIcon size={12} /> PNG
+          </button>
+        </div>
       </div>
 
       <div className="mindmap-svg-wrap">
@@ -236,12 +266,13 @@ function GenerativeArtArtifactCard({
   onRemixInCreativeLab?: (art: GenerativeArtSpec) => void;
 }) {
   const [spec, setSpec] = useState<GenerativeArtSpec>(initialSpec);
+  const uid = useId();
   const safeSvg = useMemo(
     () =>
-      DOMPurify.sanitize(renderArtSvgMarkup(spec), {
+      DOMPurify.sanitize(renderArtSvgMarkup(spec, uid), {
         USE_PROFILES: { svg: true, svgFilters: true },
       }),
-    [spec],
+    [spec, uid],
   );
 
   return (
@@ -317,6 +348,51 @@ function ChartArtifactCard({ spec }: { spec: ChartSpec }) {
   const h = 230;
   const padX = 48;
   const barSlot = (w - padX * 2) / Math.max(spec.points.length, 1);
+  const totalDisplay = Number.isInteger(total) ? String(total) : total.toFixed(1);
+  const chartSlug = `chart-${spec.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+
+  const buildStandaloneChartSvg = () => {
+    const inner =
+      viewMode === 'donut'
+        ? (() => {
+            const r = 62;
+            const circ = 2 * Math.PI * r;
+            let off = 0;
+            const segs = spec.points
+              .map((pt) => {
+                const seg = (pt.value / total) * circ;
+                const s = `<circle cx="170" cy="115" r="${r}" fill="transparent" stroke="${pt.color}" stroke-width="22" stroke-dasharray="${seg} ${Math.max(0, circ - seg)}" stroke-dashoffset="${-off}" transform="rotate(-90 170 115)" />`;
+                off += seg;
+                return s;
+              })
+              .join('');
+            const legend = spec.points
+              .map(
+                (pt, i) =>
+                  `<rect x="290" y="${46 + i * 24}" width="10" height="10" rx="5" fill="${pt.color}" />
+                   <text x="308" y="${55 + i * 24}" fill="#cbd5e1" font-family="Inter, sans-serif" font-size="12">${escapeSvgText(pt.label)}: ${pt.value}</text>`,
+              )
+              .join('');
+            return `${segs}<text x="170" y="112" text-anchor="middle" fill="#f3f4f6" font-family="Inter, sans-serif" font-size="15" font-weight="800">${totalDisplay}</text><text x="170" y="130" text-anchor="middle" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11">Total</text>${legend}`;
+          })()
+        : spec.points
+            .map((pt, idx) => {
+              const bw = Math.min(44, barSlot * 0.62);
+              const bh = Math.max(6, (pt.value / maxVal) * (h - 76));
+              const x = padX + idx * barSlot + (barSlot - bw) / 2;
+              const y = h - 36 - bh;
+              return `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="6" fill="${pt.color}" opacity="0.9" />
+                <text x="${x + bw / 2}" y="${y - 6}" text-anchor="middle" fill="#f3f4f6" font-family="Inter, sans-serif" font-size="11" font-weight="700">${pt.value}</text>
+                <text x="${x + bw / 2}" y="${h - 16}" text-anchor="middle" fill="#cbd5e1" font-family="Inter, sans-serif" font-size="11">${escapeSvgText(trimSvgLabel(pt.label, 11))}</text>`;
+            })
+            .join('');
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+      <rect width="${w}" height="${h}" fill="#0b0c0f" />
+      <text x="20" y="24" fill="#f3f4f6" font-family="Inter, sans-serif" font-size="13" font-weight="700">${escapeSvgText(spec.title)}</text>
+      ${inner}
+    </svg>`;
+  };
 
   return (
     <div className="artifact-card">
@@ -329,7 +405,7 @@ function ChartArtifactCard({ spec }: { spec: ChartSpec }) {
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 4 }}>
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
           {(['bar', 'line', 'donut'] as const).map((m) => (
             <button
               key={m}
@@ -340,6 +416,20 @@ function ChartArtifactCard({ spec }: { spec: ChartSpec }) {
               {m === 'bar' ? 'Bar' : m === 'line' ? 'Trend' : 'Donut'}
             </button>
           ))}
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => downloadSvgString(buildStandaloneChartSvg(), chartSlug)}
+          >
+            <Download size={12} /> SVG
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => downloadSvgAsPng(buildStandaloneChartSvg(), chartSlug, 1120, 460)}
+          >
+            <ImageIcon size={12} /> PNG
+          </button>
         </div>
       </div>
 
@@ -362,7 +452,7 @@ function ChartArtifactCard({ spec }: { spec: ChartSpec }) {
                       fill="transparent"
                       stroke={pt.color}
                       strokeWidth="22"
-                      strokeDasharray={`${seg} ${circ - seg}`}
+                      strokeDasharray={`${seg} ${Math.max(0, circ - seg)}`}
                       strokeDashoffset={-offset}
                       transform="rotate(-90 85 85)"
                     />
@@ -372,7 +462,7 @@ function ChartArtifactCard({ spec }: { spec: ChartSpec }) {
                 });
               })()}
               <text x="85" y="82" textAnchor="middle" fill="var(--text-primary)" fontSize="15" fontWeight="800">
-                {Math.round(total)}
+                {totalDisplay}
               </text>
               <text x="85" y="100" textAnchor="middle" fill="var(--text-muted)" fontSize="11">
                 Total
@@ -535,14 +625,236 @@ function BugHuntGameCard({
   );
 }
 
+function MusicSeqArtifactCard({ initialSpec }: { initialSpec: MusicPatternSpec }) {
+  const [rows, setRows] = useState(initialSpec.rows);
+  const [bpm, setBpm] = useState(initialSpec.bpm);
+  const [playing, setPlaying] = useState(false);
+  const [step, setStep] = useState(0);
+
+  useEffect(() => {
+    if (!playing) return;
+    const msPerStep = Math.round((60 / Math.max(60, bpm) / 2) * 1000);
+    const id = window.setInterval(() => {
+      setStep((prev) => {
+        const next = (prev + 1) % 8;
+        rows.forEach((row) => {
+          if (row.steps[next]) {
+            focusAudioEngine.playTone(row.freq, 0.2, 0.08, initialSpec.waveform);
+          }
+        });
+        return next;
+      });
+    }, msPerStep);
+    return () => window.clearInterval(id);
+  }, [playing, bpm, rows, initialSpec.waveform]);
+
+  const toggleCell = (rowIdx: number, colIdx: number) => {
+    setRows((prev) =>
+      prev.map((r, ri) =>
+        ri === rowIdx
+          ? { ...r, steps: r.steps.map((v, ci) => (ci === colIdx ? !v : v)) }
+          : r,
+      ),
+    );
+  };
+
+  return (
+    <div className="artifact-card">
+      <div className="artifact-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Music2 size={16} color="var(--accent-text)" />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>Pocket Synth: {initialSpec.title}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {initialSpec.waveform} synth · {bpm} BPM · Click pads to edit pattern
+            </div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <input
+            aria-label="Synth BPM"
+            type="range"
+            min="70"
+            max="140"
+            step="2"
+            value={bpm}
+            onChange={(e) => setBpm(Number(e.target.value))}
+            style={{ width: 72 }}
+          />
+          <button
+            type="button"
+            className={`btn btn-sm ${playing ? 'btn-danger' : 'btn-primary'}`}
+            onClick={() => setPlaying((p) => !p)}
+          >
+            {playing ? <Square size={12} /> : <Play size={12} />}
+            {playing ? 'Stop Beat' : 'Play Beat'}
+          </button>
+        </div>
+      </div>
+
+      <div className="seq-grid">
+        {rows.map((row, ri) => (
+          <div key={row.note} className="seq-row">
+            <span className="seq-note-label">{row.note}</span>
+            {row.steps.map((active, ci) => (
+              <button
+                key={ci}
+                type="button"
+                aria-label={`${row.note} step ${ci + 1}`}
+                aria-pressed={active}
+                className={`seq-cell ${active ? 'on' : ''} ${playing && step === ci ? 'playhead' : ''}`}
+                onClick={() => {
+                  toggleCell(ri, ci);
+                  if (!active) focusAudioEngine.playTone(row.freq, 0.18, 0.08, initialSpec.waveform);
+                }}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function PaletteArtifactCard({ spec }: { spec: ColorPaletteSpec }) {
+  const [copiedHex, setCopiedHex] = useState<string | null>(null);
+
+  const copyText = (value: string, label: string) => {
+    navigator.clipboard?.writeText(value).catch(() => {});
+    setCopiedHex(label);
+    window.setTimeout(() => setCopiedHex((c) => (c === label ? null : c)), 1500);
+  };
+
+  const cssVars = `:root {\n${spec.swatches.map((s) => `  ${s.role}: ${s.hex};`).join('\n')}\n}`;
+
+  return (
+    <div className="artifact-card">
+      <div className="artifact-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <SwatchBook size={16} color="var(--accent-text)" />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>Palette Studio: {spec.title}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {spec.vibe} · Click any swatch to copy Hex
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn btn-sm btn-primary"
+          onClick={() => copyText(cssVars, 'css')}
+        >
+          {copiedHex === 'css' ? <Check size={12} /> : <Copy size={12} />}
+          {copiedHex === 'css' ? 'Copied CSS!' : 'Copy CSS'}
+        </button>
+      </div>
+
+      <div className="palette-strip">
+        {spec.swatches.map((s) => (
+          <button
+            key={s.role}
+            type="button"
+            className="palette-swatch-btn"
+            onClick={() => copyText(s.hex, s.hex)}
+          >
+            <span className="palette-swatch-color" style={{ background: s.hex }} />
+            <span style={{ fontSize: 11, fontWeight: 700 }}>{copiedHex === s.hex ? 'Copied!' : s.hex}</span>
+            <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{s.role}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function FlashcardsArtifactCard({ spec }: { spec: ChatFlashcardsSpec }) {
+  const [cards, setCards] = useState(spec.cards);
+  const [index, setIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+
+  const current = cards[index];
+  if (!current) return null;
+
+  return (
+    <div className="artifact-card">
+      <div className="artifact-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Layers size={16} color="var(--accent-text)" />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>Flashcards: {spec.title}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              Card {index + 1} of {cards.length} · Tag: {current.tag}
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => {
+            setCards((prev) => [...prev].sort(() => Math.random() - 0.5));
+            setIndex(0);
+            setFlipped(false);
+          }}
+        >
+          <Shuffle size={12} /> Shuffle
+        </button>
+      </div>
+
+      <button
+        type="button"
+        className={`study-flashcard ${flipped ? 'flipped' : ''}`}
+        style={{ minHeight: 130 }}
+        onClick={() => setFlipped((f) => !f)}
+      >
+        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--accent-text)', textTransform: 'uppercase' }}>
+          {flipped ? 'Answer · Click to see prompt' : 'Question · Click to reveal answer'}
+        </div>
+        <div className="study-flashcard-text">
+          {flipped ? current.back : current.front}
+        </div>
+      </button>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 10, gap: 8 }}>
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={index === 0}
+          onClick={() => {
+            setIndex((i) => Math.max(0, i - 1));
+            setFlipped(false);
+          }}
+        >
+          ← Prev
+        </button>
+        <span style={{ fontSize: 12, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <GraduationCap size={13} /> Click card to flip
+        </span>
+        <button
+          type="button"
+          className="btn btn-sm btn-primary"
+          disabled={index >= cards.length - 1}
+          onClick={() => {
+            setIndex((i) => Math.min(cards.length - 1, i + 1));
+            setFlipped(false);
+          }}
+        >
+          Next →
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function ChatArtifactCards({
   artifacts,
   disabled,
   onSendPrompt,
   onRemixInCreativeLab,
 }: ChatArtifactCardsProps) {
-  const { mindMap, art, story, arena, chart, game } = artifacts;
-  if (!mindMap && !art && !story && !arena && !chart && !game) return null;
+  const { mindMap, art, story, arena, chart, game, music, palette, flashcards } = artifacts;
+  if (!mindMap && !art && !story && !arena && !chart && !game && !music && !palette && !flashcards) {
+    return null;
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 10 }}>
@@ -553,6 +865,12 @@ export function ChatArtifactCards({
       {chart && <ChartArtifactCard spec={chart} />}
 
       {game && <BugHuntGameCard spec={game} disabled={disabled} onSendPrompt={onSendPrompt} />}
+
+      {music && <MusicSeqArtifactCard initialSpec={music} />}
+
+      {palette && <PaletteArtifactCard spec={palette} />}
+
+      {flashcards && <FlashcardsArtifactCard spec={flashcards} />}
 
       {art && (
         <GenerativeArtArtifactCard

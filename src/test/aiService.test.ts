@@ -6,6 +6,7 @@ import {
   SMART_PROMPTS,
 } from '../data/defaults';
 import { enhanceUserPrompt, streamAuraMindResponse } from '../services/aiService';
+import { generateArtSpec, renderArtSvgMarkup } from '../services/creativeService';
 
 describe('aiService natural conversation and smart offline replies', () => {
   afterEach(() => {
@@ -274,6 +275,55 @@ describe('aiService natural conversation and smart offline replies', () => {
       onToken: () => {},
     });
     expect(gameRes.content).toContain('```auramind-game');
+
+    const musicRes = await streamAuraMindResponse({
+      prompt: '/music Cyberpunk Bass',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(musicRes.content).toContain('```auramind-music');
+
+    const paletteRes = await streamAuraMindResponse({
+      prompt: '/palette Neon Cyber UI',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(paletteRes.content).toContain('```auramind-palette');
+
+    const flashRes = await streamAuraMindResponse({
+      prompt: '/flashcards react',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(flashRes.content).toContain('```auramind-flashcards');
+
+    const auroraSpec = generateArtSpec('Northern Aurora Peaks');
+    expect(auroraSpec.style).toBe('aurora');
+    const svgA = renderArtSvgMarkup(auroraSpec, 'cardA');
+    const svgB = renderArtSvgMarkup(auroraSpec, 'cardB');
+    expect(svgA).toContain('url(#bg-');
+    expect(svgA).not.toEqual(svgB);
 
     expect(enhanceUserPrompt('build portfolio')).toContain('responsive layout');
   });
