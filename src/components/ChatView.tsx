@@ -542,6 +542,27 @@ export function ChatView({
               <button
                 type="button"
                 className="smart-chip"
+                onClick={() => onSendMessage('/memory Space Discovery')}
+              >
+                🧩 Memory Match
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() => onSendMessage('/gradient Cyber Sunset Glow')}
+              >
+                🌈 Gradient Studio
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
+                onClick={() => onSendMessage('/breathe Calm Study Focus')}
+              >
+                🫁 Calm Breathe
+              </button>
+              <button
+                type="button"
+                className="smart-chip"
                 onClick={() => onSendMessage(pickSurprisePrompt())}
               >
                 🎲 Surprise Me

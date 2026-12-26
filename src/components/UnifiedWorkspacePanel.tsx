@@ -31,6 +31,7 @@ interface UnifiedWorkspacePanelProps {
   onAskDocsInChat: (docIds: string[], prompt: string) => void;
   onAskStudyInChat?: (prompt: string) => void;
   studyLaunch?: { topic?: string; mode?: 'flashcards' | 'quiz'; nonce: number } | null;
+  studyResetSignal?: number;
   remixArt?: GenerativeArtSpec | null;
   providerSettings: ProviderSettings;
   twin: TwinConfig;
@@ -53,6 +54,7 @@ export function UnifiedWorkspacePanel({
   onAskDocsInChat,
   onAskStudyInChat,
   studyLaunch,
+  studyResetSignal,
   remixArt,
   providerSettings,
   twin,
@@ -135,6 +137,7 @@ export function UnifiedWorkspacePanel({
             documents={documents}
             onAskInChat={onAskStudyInChat}
             studyLaunch={studyLaunch}
+            resetSignal={studyResetSignal}
           />
         )}
 

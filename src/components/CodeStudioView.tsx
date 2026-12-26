@@ -336,6 +336,8 @@ ${project.html}
             { label: 'Calculator', prompt: 'calculator app' },
             { label: 'Pomodoro Timer', prompt: 'pomodoro timer' },
             { label: 'Todo List', prompt: 'todo task list' },
+            { label: 'Neon Snake Game', prompt: 'snake game' },
+            { label: 'Glass Clock', prompt: 'glass clock card' },
           ].map((tpl) => (
             <button
               key={tpl.label}

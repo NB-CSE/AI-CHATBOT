@@ -1327,6 +1327,9 @@ a {
   .msg-user-actions {
     opacity: 1;
   }
+  .msg-followups-row {
+    padding-left: 0;
+  }
   .mobile-only {
     display: inline-flex;
   }
@@ -1540,5 +1543,88 @@ a {
 @media (max-width: 600px) {
   .palette-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Memory Match, Gradient Studio & Guided Breath Orb */
+.memory-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.memory-tile {
+  height: 68px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.memory-tile:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.memory-tile.flipped {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.memory-tile.matched {
+  background: var(--success-soft);
+  border-color: var(--success);
+}
+
+.gradient-preview-box {
+  height: 112px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+
+.gradient-glass-badge {
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.breathe-orb {
+  width: 96px;
+  height: 96px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 35%, var(--accent-text), var(--accent-soft));
+  border: 2px solid var(--accent);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--text-primary);
+  box-shadow: 0 0 22px var(--accent-soft);
+  transform: scale(0.84);
+  transition-property: transform, box-shadow;
+  transition-timing-function: ease-in-out;
+}
+
+.breathe-orb.expanded {
+  transform: scale(1.22);
+  box-shadow: 0 0 40px rgba(16, 185, 129, 0.35);
+}
+
+@media (max-width: 480px) {
+  .memory-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

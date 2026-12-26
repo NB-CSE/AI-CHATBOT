@@ -329,4 +329,41 @@ describe('AuraMind Unified ChatGPT App integration', () => {
     fireEvent.click(screen.getByText(/Question · Click to reveal answer/i));
     expect(screen.getByText(/Answer · Click to see prompt/i)).toBeInTheDocument();
   });
+
+  it('supports /memory match game, /gradient studio, /breathe focus orb, Neon Snake template, and Explorer validation', async () => {
+    render(<App />);
+
+    // Play /memory card match game
+    const input = screen.getByLabelText('Chat prompt input') as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: '/memory Space Discovery' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+    expect(await screen.findByText(/Memory Match: Space Discovery/i, {}, { timeout: 4000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hidden tile 1' }));
+    expect(screen.getAllByRole('button', { name: /card$/i }).length).toBeGreaterThanOrEqual(1);
+
+    // Render /gradient studio
+    fireEvent.change(input, { target: { value: '/gradient Cyber Sunset Glow' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+    expect(await screen.findByText(/Gradient Studio: Cyber Sunset Glow/i, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByText(/AuraMind Glass Card Preview/i)).toBeInTheDocument();
+
+    // Render /breathe orb & toggle session
+    fireEvent.change(input, { target: { value: '/breathe Calm Study' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+    expect(await screen.findByText(/Focus Breath: Calm Study/i, {}, { timeout: 4000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Start Session/i }));
+    expect(screen.getByRole('button', { name: /Stop Session/i })).toBeInTheDocument();
+
+    // Open Code Canvas & load Neon Snake Mini-Game template
+    fireEvent.click(screen.getByRole('button', { name: /Canvas & Tools/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Neon Snake Game' }));
+    expect(screen.getByDisplayValue('Neon Snake Mini-Game')).toBeInTheDocument();
+
+    // Verify Explorer guards empty search cleanly
+    fireEvent.click(screen.getByRole('button', { name: /Explorer/i }));
+    const wikiInput = await screen.findByLabelText('Wikipedia topic');
+    fireEvent.change(wikiInput, { target: { value: '   ' } });
+    fireEvent.submit(wikiInput.closest('form')!);
+    expect(screen.getByText(/Enter a topic before searching Wikipedia\./i)).toBeInTheDocument();
+  });
 });

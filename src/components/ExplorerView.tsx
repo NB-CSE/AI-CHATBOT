@@ -27,31 +27,61 @@ export function ExplorerView() {
 
   const runWiki = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    const q = wikiQuery.trim();
+    if (!q) {
+      setWikiError('Enter a topic before searching Wikipedia.');
+      setWikiResult(null);
+      return;
+    }
     setWikiLoading(true);
     setWikiError(null);
-    const res = await lookupWikipedia(wikiQuery);
-    if (res.data) setWikiResult(res.data);
-    if (res.error) setWikiError(res.error);
+    const res = await lookupWikipedia(q);
+    if (res.data) {
+      setWikiResult(res.data);
+    } else if (res.error) {
+      setWikiResult(null);
+      setWikiError(res.error);
+    }
     setWikiLoading(false);
   };
 
   const runDictionary = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    const w = dictWord.trim();
+    if (!w) {
+      setDictError('Enter an English word before looking up.');
+      setDictResult(null);
+      return;
+    }
     setDictLoading(true);
     setDictError(null);
-    const res = await lookupDictionary(dictWord);
-    if (res.data) setDictResult(res.data);
-    if (res.error) setDictError(res.error);
+    const res = await lookupDictionary(w);
+    if (res.data) {
+      setDictResult(res.data);
+    } else if (res.error) {
+      setDictResult(null);
+      setDictError(res.error);
+    }
     setDictLoading(false);
   };
 
   const runWeather = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    const c = city.trim();
+    if (!c) {
+      setWxError('Enter a city name to check live weather.');
+      setWxResult(null);
+      return;
+    }
     setWxLoading(true);
     setWxError(null);
-    const res = await lookupWeather(city);
-    if (res.data) setWxResult(res.data);
-    if (res.error) setWxError(res.error);
+    const res = await lookupWeather(c);
+    if (res.data) {
+      setWxResult(res.data);
+    } else if (res.error) {
+      setWxResult(null);
+      setWxError(res.error);
+    }
     setWxLoading(false);
   };
 

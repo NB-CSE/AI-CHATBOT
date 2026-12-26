@@ -265,6 +265,27 @@ export function CreativeStudioView({ initialArt, onSendCreativePrompt }: Creativ
           <button
             type="button"
             className="smart-chip"
+            onClick={() => onSendCreativePrompt('/memory Space Discovery')}
+          >
+            🧩 Memory Match
+          </button>
+          <button
+            type="button"
+            className="smart-chip"
+            onClick={() => onSendCreativePrompt('/gradient Cyber Sunset Glow')}
+          >
+            🌈 Gradient Studio
+          </button>
+          <button
+            type="button"
+            className="smart-chip"
+            onClick={() => onSendCreativePrompt('/breathe Calm Study Focus')}
+          >
+            🫁 Calm Breathe
+          </button>
+          <button
+            type="button"
+            className="smart-chip"
             onClick={() => onSendCreativePrompt(pickSurprisePrompt())}
           >
             🎲 Surprise Me!

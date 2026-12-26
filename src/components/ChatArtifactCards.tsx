@@ -10,6 +10,7 @@ import {
   HelpCircle,
   Image as ImageIcon,
   Layers,
+  LayoutGrid,
   Music2,
   Network,
   Palette,
@@ -20,10 +21,13 @@ import {
   Square,
   SwatchBook,
   Swords,
+  Trash2,
+  Wind,
 } from 'lucide-react';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArenaSpec,
+  BreatheSpec,
   BugHuntChallengeSpec,
   ChartSpec,
   ChatFlashcardsSpec,
@@ -32,6 +36,8 @@ import {
   escapeSvgText,
   focusAudioEngine,
   GenerativeArtSpec,
+  GradientSpec,
+  MemoryGameSpec,
   MindMapSpec,
   MusicPatternSpec,
   renderArtSvgMarkup,
@@ -50,12 +56,15 @@ export interface ParsedArtifacts {
   music?: MusicPatternSpec;
   palette?: ColorPaletteSpec;
   flashcards?: ChatFlashcardsSpec;
+  memory?: MemoryGameSpec;
+  gradient?: GradientSpec;
+  breathe?: BreatheSpec;
 }
 
 export function extractCreativeArtifacts(markdown: string): ParsedArtifacts {
   const result: ParsedArtifacts = { cleanMarkdown: markdown };
   const regex =
-    /```auramind-(mindmap|art|story|arena|chart|game|music|palette|flashcards)\s*\n([\s\S]*?)```/g;
+    /```auramind-(mindmap|art|story|arena|chart|game|music|palette|flashcards|memory|gradient|breathe)\s*\n([\s\S]*?)```/g;
 
   result.cleanMarkdown = markdown
     .replace(regex, (_full, kind: string, rawJson: string) => {
@@ -70,6 +79,9 @@ export function extractCreativeArtifacts(markdown: string): ParsedArtifacts {
         else if (kind === 'music') result.music = parsed as MusicPatternSpec;
         else if (kind === 'palette') result.palette = parsed as ColorPaletteSpec;
         else if (kind === 'flashcards') result.flashcards = parsed as ChatFlashcardsSpec;
+        else if (kind === 'memory') result.memory = parsed as MemoryGameSpec;
+        else if (kind === 'gradient') result.gradient = parsed as GradientSpec;
+        else if (kind === 'breathe') result.breathe = parsed as BreatheSpec;
       } catch {
         // Leave partial block untouched while still streaming
         return _full;
@@ -83,7 +95,7 @@ export function extractCreativeArtifacts(markdown: string): ParsedArtifacts {
 
 export function formatStreamingWithArtifacts(streamingMarkdown: string): string {
   return streamingMarkdown.replace(
-    /```auramind-(mindmap|art|story|arena|chart|game|music|palette|flashcards)[\s\S]*$/g,
+    /```auramind-(mindmap|art|story|arena|chart|game|music|palette|flashcards|memory|gradient|breathe)[\s\S]*$/g,
     '\n_✨ Synthesizing interactive creative card..._',
   );
 }
@@ -630,23 +642,25 @@ function MusicSeqArtifactCard({ initialSpec }: { initialSpec: MusicPatternSpec }
   const [bpm, setBpm] = useState(initialSpec.bpm);
   const [playing, setPlaying] = useState(false);
   const [step, setStep] = useState(0);
+  const rowsRef = useRef(rows);
+  const stepRef = useRef(0);
+  rowsRef.current = rows;
 
   useEffect(() => {
     if (!playing) return;
     const msPerStep = Math.round((60 / Math.max(60, bpm) / 2) * 1000);
     const id = window.setInterval(() => {
-      setStep((prev) => {
-        const next = (prev + 1) % 8;
-        rows.forEach((row) => {
-          if (row.steps[next]) {
-            focusAudioEngine.playTone(row.freq, 0.2, 0.08, initialSpec.waveform);
-          }
-        });
-        return next;
+      const next = (stepRef.current + 1) % 8;
+      stepRef.current = next;
+      setStep(next);
+      rowsRef.current.forEach((row) => {
+        if (row.steps[next]) {
+          focusAudioEngine.playTone(row.freq, 0.2, 0.08, initialSpec.waveform);
+        }
       });
     }, msPerStep);
     return () => window.clearInterval(id);
-  }, [playing, bpm, rows, initialSpec.waveform]);
+  }, [playing, bpm, initialSpec.waveform]);
 
   const toggleCell = (rowIdx: number, colIdx: number) => {
     setRows((prev) =>
@@ -656,6 +670,19 @@ function MusicSeqArtifactCard({ initialSpec }: { initialSpec: MusicPatternSpec }
           : r,
       ),
     );
+  };
+
+  const randomizePattern = () => {
+    setRows((prev) =>
+      prev.map((r, ri) => ({
+        ...r,
+        steps: r.steps.map((_, ci) => (ri === 3 ? ci % 2 === 0 : Math.random() > 0.62)),
+      })),
+    );
+  };
+
+  const clearPattern = () => {
+    setRows((prev) => prev.map((r) => ({ ...r, steps: r.steps.map(() => false) })));
   };
 
   return (
@@ -670,7 +697,7 @@ function MusicSeqArtifactCard({ initialSpec }: { initialSpec: MusicPatternSpec }
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <input
             aria-label="Synth BPM"
             type="range"
@@ -681,6 +708,22 @@ function MusicSeqArtifactCard({ initialSpec }: { initialSpec: MusicPatternSpec }
             onChange={(e) => setBpm(Number(e.target.value))}
             style={{ width: 72 }}
           />
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-label="Randomize beat"
+            onClick={randomizePattern}
+          >
+            <Shuffle size={12} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-label="Clear beat pads"
+            onClick={clearPattern}
+          >
+            <Trash2 size={12} />
+          </button>
           <button
             type="button"
             className={`btn btn-sm ${playing ? 'btn-danger' : 'btn-primary'}`}
@@ -845,14 +888,302 @@ function FlashcardsArtifactCard({ spec }: { spec: ChatFlashcardsSpec }) {
   );
 }
 
+interface MemoryTile {
+  uid: number;
+  pairId: string;
+  emoji: string;
+  label: string;
+}
+
+function buildShuffledTiles(spec: MemoryGameSpec): MemoryTile[] {
+  const doubled = spec.pairs.flatMap((p, idx) => [
+    { uid: idx * 2, ...p },
+    { uid: idx * 2 + 1, ...p },
+  ]);
+  for (let i = doubled.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [doubled[i], doubled[j]] = [doubled[j], doubled[i]];
+  }
+  return doubled;
+}
+
+function MemoryGameArtifactCard({ spec }: { spec: MemoryGameSpec }) {
+  const [tiles, setTiles] = useState<MemoryTile[]>(() => buildShuffledTiles(spec));
+  const [openIndices, setOpenIndices] = useState<number[]>([]);
+  const [matchedPairs, setMatchedPairs] = useState<string[]>([]);
+  const [moves, setMoves] = useState(0);
+  const [locked, setLocked] = useState(false);
+
+  const resetGame = () => {
+    setTiles(buildShuffledTiles(spec));
+    setOpenIndices([]);
+    setMatchedPairs([]);
+    setMoves(0);
+    setLocked(false);
+  };
+
+  const handleTileClick = (idx: number) => {
+    if (locked || openIndices.includes(idx)) return;
+    const tile = tiles[idx];
+    if (!tile || matchedPairs.includes(tile.pairId)) return;
+
+    const nextOpen = [...openIndices, idx];
+    setOpenIndices(nextOpen);
+
+    if (nextOpen.length === 2) {
+      setMoves((m) => m + 1);
+      const first = tiles[nextOpen[0]];
+      const second = tiles[nextOpen[1]];
+      if (first.pairId === second.pairId) {
+        setMatchedPairs((prev) => [...prev, first.pairId]);
+        focusAudioEngine.playTone(659.25, 0.16, 0.08, 'sine');
+        setOpenIndices([]);
+      } else {
+        setLocked(true);
+        window.setTimeout(() => {
+          setOpenIndices([]);
+          setLocked(false);
+        }, 620);
+      }
+    }
+  };
+
+  const won = matchedPairs.length === spec.pairs.length;
+
+  return (
+    <div className="artifact-card">
+      <div className="artifact-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <LayoutGrid size={16} color="var(--accent-text)" />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>Memory Match: {spec.title}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              Moves: {moves} · Pairs: {matchedPairs.length}/{spec.pairs.length}
+            </div>
+          </div>
+        </div>
+        <button type="button" className="btn btn-sm" onClick={resetGame}>
+          <RefreshCw size={12} /> New Shuffle
+        </button>
+      </div>
+
+      <div className="memory-grid">
+        {tiles.map((t, idx) => {
+          const isMatched = matchedPairs.includes(t.pairId);
+          const isFlipped = isMatched || openIndices.includes(idx);
+          return (
+            <button
+              key={t.uid}
+              type="button"
+              aria-label={isFlipped ? `${t.label} card` : `Hidden tile ${idx + 1}`}
+              className={`memory-tile ${isFlipped ? 'flipped' : ''} ${isMatched ? 'matched' : ''}`}
+              onClick={() => handleTileClick(idx)}
+            >
+              {isFlipped ? (
+                <>
+                  <span style={{ fontSize: 20 }}>{t.emoji}</span>
+                  <span style={{ fontSize: 10.5, fontWeight: 600 }}>{t.label}</span>
+                </>
+              ) : (
+                <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>✦</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {won && (
+        <div className="status-banner success" style={{ marginTop: 10, marginBottom: 0 }}>
+          🎉 Cleared all {spec.pairs.length} pairs in {moves} moves!
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GradientStudioArtifactCard({ spec }: { spec: GradientSpec }) {
+  const [angle, setAngle] = useState(spec.angle);
+  const [colorA, setColorA] = useState(spec.colorA);
+  const [colorB, setColorB] = useState(spec.colorB);
+  const [colorC, setColorC] = useState(spec.colorC);
+  const [copied, setCopied] = useState(false);
+
+  const cssRule = `background: linear-gradient(${angle}deg, ${colorA}, ${colorB}, ${colorC});`;
+
+  const copyCss = () => {
+    navigator.clipboard?.writeText(cssRule).catch(() => {});
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <div className="artifact-card">
+      <div className="artifact-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Sparkles size={16} color="var(--accent-text)" />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>Gradient Studio: {spec.title}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {angle}° · Tweak stops & angle live
+            </div>
+          </div>
+        </div>
+        <button type="button" className="btn btn-sm btn-primary" onClick={copyCss}>
+          {copied ? <Check size={12} /> : <Copy size={12} />}
+          {copied ? 'Copied CSS!' : 'Copy CSS'}
+        </button>
+      </div>
+
+      <div
+        className="gradient-preview-box"
+        style={{ background: `linear-gradient(${angle}deg, ${colorA}, ${colorB}, ${colorC})` }}
+      >
+        <div className="gradient-glass-badge">AuraMind Glass Card Preview</div>
+      </div>
+
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+        <label style={{ fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          Start <input type="color" aria-label="Gradient start color" value={colorA} onChange={(e) => setColorA(e.target.value)} />
+        </label>
+        <label style={{ fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          Mid <input type="color" aria-label="Gradient mid color" value={colorB} onChange={(e) => setColorB(e.target.value)} />
+        </label>
+        <label style={{ fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          End <input type="color" aria-label="Gradient end color" value={colorC} onChange={(e) => setColorC(e.target.value)} />
+        </label>
+        <label style={{ fontSize: 11.5, display: 'inline-flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 120 }}>
+          {angle}°
+          <input
+            aria-label="Gradient angle"
+            type="range"
+            min="0"
+            max="360"
+            value={angle}
+            onChange={(e) => setAngle(Number(e.target.value))}
+            style={{ width: '100%' }}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+function BreatheArtifactCard({ spec }: { spec: BreatheSpec }) {
+  const [active, setActive] = useState(false);
+  const [phase, setPhase] = useState<'Ready' | 'Inhale' | 'Hold' | 'Exhale'>('Ready');
+  const [cycles, setCycles] = useState(0);
+
+  useEffect(() => {
+    if (!active) {
+      setPhase('Ready');
+      return;
+    }
+
+    let cancelled = false;
+    let t1: number;
+    let t2: number;
+    let t3: number;
+
+    const runCycle = () => {
+      if (cancelled) return;
+      setPhase('Inhale');
+      focusAudioEngine.playTone(432, 0.25, 0.06, 'sine');
+      t1 = window.setTimeout(() => {
+        if (cancelled) return;
+        setPhase('Hold');
+        t2 = window.setTimeout(() => {
+          if (cancelled) return;
+          setPhase('Exhale');
+          focusAudioEngine.playTone(324, 0.28, 0.06, 'sine');
+          t3 = window.setTimeout(() => {
+            if (cancelled) return;
+            setCycles((c) => c + 1);
+            runCycle();
+          }, spec.exhaleSec * 1000);
+        }, spec.holdSec * 1000);
+      }, spec.inhaleSec * 1000);
+    };
+
+    runCycle();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+    };
+  }, [active, spec.inhaleSec, spec.holdSec, spec.exhaleSec]);
+
+  return (
+    <div className="artifact-card">
+      <div className="artifact-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Wind size={16} color="var(--accent-text)" />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>Focus Breath: {spec.title}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {spec.inhaleSec}s Inhale · {spec.holdSec}s Hold · {spec.exhaleSec}s Exhale · Cycles: {cycles}
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          className={`btn btn-sm ${active ? 'btn-danger' : 'btn-primary'}`}
+          onClick={() => setActive((a) => !a)}
+        >
+          {active ? <Square size={12} /> : <Play size={12} />}
+          {active ? 'Stop Session' : 'Start Session'}
+        </button>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, padding: '12px 6px' }}>
+        <div
+          className={`breathe-orb ${phase === 'Inhale' || phase === 'Hold' ? 'expanded' : ''}`}
+          style={{
+            transitionDuration: `${phase === 'Inhale' ? spec.inhaleSec : phase === 'Exhale' ? spec.exhaleSec : 0.4}s`,
+          }}
+        >
+          <span>{phase}</span>
+        </div>
+        <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>{spec.mantra}</span>
+      </div>
+    </div>
+  );
+}
+
 export function ChatArtifactCards({
   artifacts,
   disabled,
   onSendPrompt,
   onRemixInCreativeLab,
 }: ChatArtifactCardsProps) {
-  const { mindMap, art, story, arena, chart, game, music, palette, flashcards } = artifacts;
-  if (!mindMap && !art && !story && !arena && !chart && !game && !music && !palette && !flashcards) {
+  const {
+    mindMap,
+    art,
+    story,
+    arena,
+    chart,
+    game,
+    music,
+    palette,
+    flashcards,
+    memory,
+    gradient,
+    breathe,
+  } = artifacts;
+  if (
+    !mindMap &&
+    !art &&
+    !story &&
+    !arena &&
+    !chart &&
+    !game &&
+    !music &&
+    !palette &&
+    !flashcards &&
+    !memory &&
+    !gradient &&
+    !breathe
+  ) {
     return null;
   }
 
@@ -866,9 +1197,15 @@ export function ChatArtifactCards({
 
       {game && <BugHuntGameCard spec={game} disabled={disabled} onSendPrompt={onSendPrompt} />}
 
+      {memory && <MemoryGameArtifactCard spec={memory} />}
+
       {music && <MusicSeqArtifactCard initialSpec={music} />}
 
       {palette && <PaletteArtifactCard spec={palette} />}
+
+      {gradient && <GradientStudioArtifactCard spec={gradient} />}
+
+      {breathe && <BreatheArtifactCard spec={breathe} />}
 
       {flashcards && <FlashcardsArtifactCard spec={flashcards} />}
 

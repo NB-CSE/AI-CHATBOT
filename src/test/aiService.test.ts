@@ -5,7 +5,7 @@ import {
   DEFAULT_TWIN,
   SMART_PROMPTS,
 } from '../data/defaults';
-import { enhanceUserPrompt, streamAuraMindResponse } from '../services/aiService';
+import { enhanceUserPrompt, generateCodeLocally, streamAuraMindResponse } from '../services/aiService';
 import { generateArtSpec, renderArtSvgMarkup } from '../services/creativeService';
 
 describe('aiService natural conversation and smart offline replies', () => {
@@ -325,6 +325,49 @@ describe('aiService natural conversation and smart offline replies', () => {
     expect(svgA).toContain('url(#bg-');
     expect(svgA).not.toEqual(svgB);
 
+    const memoryRes = await streamAuraMindResponse({
+      prompt: '/memory Space Discovery',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(memoryRes.content).toContain('```auramind-memory');
+
+    const gradRes = await streamAuraMindResponse({
+      prompt: '/gradient Cyber Sunset Glow',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(gradRes.content).toContain('```auramind-gradient');
+
+    const breatheRes = await streamAuraMindResponse({
+      prompt: '/breathe Calm Study',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(breatheRes.content).toContain('```auramind-breathe');
+
+    expect(generateCodeLocally('snake game').name).toBe('Neon Snake Mini-Game');
     expect(enhanceUserPrompt('build portfolio')).toContain('responsive layout');
   });
 });

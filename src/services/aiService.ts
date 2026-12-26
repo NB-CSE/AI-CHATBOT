@@ -13,9 +13,12 @@ import {
 import {
   generateArenaComparison,
   generateArtSpec,
+  generateBreatheSpec,
   generateBugHuntChallenge,
   generateChartSpec,
   generateColorPalette,
+  generateGradientSpec,
+  generateMemoryGameSpec,
   generateMindMapSpec,
   generateMusicPattern,
   generateStoryTurn,
@@ -57,6 +60,24 @@ export const SLASH_COMMANDS: SlashCommandDef[] = [
     usage: '/palette Cyberpunk Dark UI',
     description: '5-swatch color palette with one-click Hex & CSS export',
     tag: 'Visual',
+  },
+  {
+    command: '/gradient',
+    usage: '/gradient Cyber Sunset Glow',
+    description: 'Live interactive CSS gradient & glassmorphism card studio',
+    tag: 'Visual',
+  },
+  {
+    command: '/memory',
+    usage: '/memory Space Discovery',
+    description: 'Playable 12-card Memory Pair Challenge inside chat',
+    tag: 'Create',
+  },
+  {
+    command: '/breathe',
+    usage: '/breathe Calm Study Focus',
+    description: 'Animated guided breathing orb with gentle Web Audio chime',
+    tag: 'Create',
   },
   {
     command: '/mindmap',
@@ -145,6 +166,18 @@ export interface SmartFollowUp {
 
 export function getSmartFollowUps(content: string, language: LanguageMode): SmartFollowUp[] {
   const lower = content.toLowerCase();
+
+  if (
+    lower.includes('```auramind-memory') ||
+    lower.includes('```auramind-gradient') ||
+    lower.includes('```auramind-breathe')
+  ) {
+    return [
+      { label: 'Pocket Synth Beat', prompt: '/music Lo-Fi Coding Chill' },
+      { label: 'Build Neon Gradient', prompt: '/gradient Cyber Sunset Glow' },
+      { label: 'Spot Code Bugs', prompt: '/game 0' },
+    ];
+  }
 
   if (lower.includes('```auramind-music') || lower.includes('```auramind-palette')) {
     return [
@@ -1221,7 +1254,7 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
   // Handle interactive workspace & creative slash commands
   const trimmedPrompt = prompt.trim();
   const creativeCmd = trimmedPrompt.match(
-    /^\/(mindmap|art|imagine|story|arena|debate|chart|game|music|beat|palette)(?:\s+([\s\S]*))?$/i,
+    /^\/(mindmap|art|imagine|story|arena|debate|chart|game|music|beat|palette|memory|gradient|breathe)(?:\s+([\s\S]*))?$/i,
   );
   if (creativeCmd) {
     const cmd = creativeCmd[1].toLowerCase();
@@ -1243,6 +1276,15 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
     } else if (cmd === 'palette') {
       const pal = generateColorPalette(arg || 'Obsidian Gold UI');
       md = `Custom UI palette for **${pal.title}** — click any color swatch to copy its Hex code or export CSS variables:\n\n\`\`\`auramind-palette\n${JSON.stringify(pal)}\n\`\`\``;
+    } else if (cmd === 'memory') {
+      const mem = generateMemoryGameSpec(arg || 'Tech & AI Stack');
+      md = `Interactive **Memory Match** ready for **${mem.title}** — flip two tiles at a time to match all 6 pairs:\n\n\`\`\`auramind-memory\n${JSON.stringify(mem)}\n\`\`\``;
+    } else if (cmd === 'gradient') {
+      const grad = generateGradientSpec(arg || 'Obsidian Amber Glow');
+      md = `Interactive CSS **Gradient Studio** for **${grad.title}** — tweak colors & angle live and copy CSS:\n\n\`\`\`auramind-gradient\n${JSON.stringify(grad)}\n\`\`\``;
+    } else if (cmd === 'breathe') {
+      const br = generateBreatheSpec(arg || 'Calm Study Rhythm');
+      md = `Take a mindful pause with **${br.title}** — click **Start Session** below to follow the animated focus orb:\n\n\`\`\`auramind-breathe\n${JSON.stringify(br)}\n\`\`\``;
     } else if (cmd === 'chart') {
       const chart = generateChartSpec(arg, attachedDocs);
       md = `Visualizing **${chart.title}** — switch between Bar, Line, and Donut modes or export SVG/PNG:\n\n\`\`\`auramind-chart\n${JSON.stringify(chart)}\n\`\`\``;
@@ -1640,6 +1682,83 @@ resetBtn?.addEventListener('click', () => {
   if (startBtn) startBtn.textContent = 'Start';
   render();
 });`,
+    };
+  }
+
+  if (lower.includes('snake')) {
+    return {
+      name: 'Neon Snake Mini-Game',
+      html: `<div class="game-wrap">
+  <div class="hud"><span>Neon Snake</span><span id="score">Score: 0</span></div>
+  <canvas id="board" width="240" height="240"></canvas>
+  <button id="restartBtn">Restart</button>
+</div>`,
+      css: `body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #090b10; color: #f8fafc; font-family: Inter, sans-serif; }
+.game-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; background: #141821; padding: 16px; border-radius: 16px; border: 1px solid rgba(245,158,11,0.35); }
+.hud { width: 100%; display: flex; justify-content: space-between; font-weight: 700; font-size: 13px; color: #fbbf24; }
+canvas { background: #07090d; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); }
+button { padding: 8px 16px; border-radius: 8px; border: none; background: #f59e0b; color: #09090b; font-weight: 700; cursor: pointer; }`,
+      js: `const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const size = 12, cells = 20;
+let snake = [{x:10,y:10}], dir = {x:1,y:0}, food = {x:15,y:10}, score = 0;
+
+function reset() {
+  snake = [{x:10,y:10}]; dir = {x:1,y:0}; score = 0;
+  food = {x: Math.floor(Math.random()*cells), y: Math.floor(Math.random()*cells)};
+  scoreEl.textContent = 'Score: 0';
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowUp' && dir.y === 0) dir = {x:0,y:-1};
+  if (e.key === 'ArrowDown' && dir.y === 0) dir = {x:0,y:1};
+  if (e.key === 'ArrowLeft' && dir.x === 0) dir = {x:-1,y:0};
+  if (e.key === 'ArrowRight' && dir.x === 0) dir = {x:1,y:0};
+});
+
+document.getElementById('restartBtn')?.addEventListener('click', reset);
+
+setInterval(() => {
+  const head = {x: (snake[0].x + dir.x + cells) % cells, y: (snake[0].y + dir.y + cells) % cells};
+  if (snake.some((s) => s.x === head.x && s.y === head.y)) { reset(); return; }
+  snake.unshift(head);
+  if (head.x === food.x && head.y === food.y) {
+    score += 10; scoreEl.textContent = 'Score: ' + score;
+    food = {x: Math.floor(Math.random()*cells), y: Math.floor(Math.random()*cells)};
+  } else snake.pop();
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#10b981';
+  ctx.fillRect(food.x*size, food.y*size, size-1, size-1);
+  ctx.fillStyle = '#f59e0b';
+  snake.forEach((s) => ctx.fillRect(s.x*size, s.y*size, size-1, size-1));
+}, 130);`,
+    };
+  }
+
+  if (lower.includes('glass') || lower.includes('clock') || lower.includes('card')) {
+    return {
+      name: 'Glass Ambient Clock',
+      html: `<div class="glass-card">
+  <span class="pill">LIVE DIGITAL STUDIO</span>
+  <div id="clock" class="clock">00:00:00</div>
+  <div id="dateLabel" class="sub">Loading date...</div>
+</div>`,
+      css: `body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: radial-gradient(circle at top right, #f59e0b33, #0b0c0f 65%); font-family: Inter, sans-serif; color: #f8fafc; }
+.glass-card { padding: 30px 36px; border-radius: 22px; background: rgba(255,255,255,0.06); backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,0.16); text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.45); }
+.pill { font-size: 10px; font-weight: 800; letter-spacing: 0.14em; color: #fbbf24; }
+.clock { font-size: 46px; font-weight: 800; margin: 10px 0 4px; font-variant-numeric: tabular-nums; }
+.sub { font-size: 13px; color: #cbd5e1; }`,
+      js: `function tick() {
+  const now = new Date();
+  const c = document.getElementById('clock');
+  const d = document.getElementById('dateLabel');
+  if (c) c.textContent = now.toLocaleTimeString();
+  if (d) d.textContent = now.toDateString();
+}
+tick();
+setInterval(tick, 1000);`,
     };
   }
 

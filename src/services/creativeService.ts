@@ -959,6 +959,113 @@ export interface ChatFlashcardsSpec {
   cards: Array<{ front: string; back: string; tag: string }>;
 }
 
+export interface MemoryPairItem {
+  pairId: string;
+  emoji: string;
+  label: string;
+}
+
+export interface MemoryGameSpec {
+  title: string;
+  subtitle: string;
+  pairs: MemoryPairItem[];
+}
+
+export function generateMemoryGameSpec(themeRaw: string): MemoryGameSpec {
+  const clean = themeRaw.trim() || 'Tech & AI Stack';
+  const lower = clean.toLowerCase();
+
+  if (/(space|cosmos|galaxy|planet|star)/.test(lower)) {
+    return {
+      title: clean,
+      subtitle: 'Flip two cards to match all 6 cosmic pairs',
+      pairs: [
+        { pairId: 'nebula', emoji: '🌌', label: 'Nebula' },
+        { pairId: 'rocket', emoji: '🚀', label: 'Orbit' },
+        { pairId: 'saturn', emoji: '🪐', label: 'Saturn' },
+        { pairId: 'comet', emoji: '☄️', label: 'Comet' },
+        { pairId: 'telescope', emoji: '🔭', label: 'Lens' },
+        { pairId: 'moon', emoji: '🌙', label: 'Lunar' },
+      ],
+    };
+  }
+
+  return {
+    title: clean,
+    subtitle: 'Flip two cards to match all 6 pairs cleanly',
+    pairs: [
+      { pairId: 'react', emoji: '⚛️', label: 'React' },
+      { pairId: 'python', emoji: '🐍', label: 'Python' },
+      { pairId: 'vite', emoji: '⚡', label: 'Vite' },
+      { pairId: 'ai', emoji: '🧠', label: 'Neural' },
+      { pairId: 'git', emoji: '🌿', label: 'Branch' },
+      { pairId: 'cloud', emoji: '☁️', label: 'Cloud' },
+    ],
+  };
+}
+
+export interface GradientSpec {
+  title: string;
+  angle: number;
+  colorA: string;
+  colorB: string;
+  colorC: string;
+}
+
+export function generateGradientSpec(promptRaw: string): GradientSpec {
+  const clean = promptRaw.trim() || 'Obsidian Amber Glow';
+  const lower = clean.toLowerCase();
+
+  if (/(cyber|neon|punk|synth|arcade)/.test(lower)) {
+    return { title: clean, angle: 135, colorA: '#090714', colorB: '#EC4899', colorC: '#06B6D4' };
+  }
+  if (/(emerald|forest|mint|aurora|green)/.test(lower)) {
+    return { title: clean, angle: 125, colorA: '#04120E', colorB: '#10B981', colorC: '#38BDF8' };
+  }
+  if (/(sunset|solar|rose|fire|warm)/.test(lower)) {
+    return { title: clean, angle: 140, colorA: '#1F0A0A', colorB: '#F43F5E', colorC: '#F59E0B' };
+  }
+  return { title: clean, angle: 135, colorA: '#0B0C0F', colorB: '#F59E0B', colorC: '#10B981' };
+}
+
+export interface BreatheSpec {
+  title: string;
+  inhaleSec: number;
+  holdSec: number;
+  exhaleSec: number;
+  mantra: string;
+}
+
+export function generateBreatheSpec(modeRaw: string): BreatheSpec {
+  const clean = modeRaw.trim();
+  const lower = clean.toLowerCase();
+  if (/(energy|quick|wake|boost)/.test(lower)) {
+    return {
+      title: clean || 'Energizing Reset Breath',
+      inhaleSec: 4,
+      holdSec: 2,
+      exhaleSec: 4,
+      mantra: 'Clear focus, steady energy.',
+    };
+  }
+  if (/(sleep|deep|night|relax)/.test(lower)) {
+    return {
+      title: clean || '4-7-8 Deep Unwind',
+      inhaleSec: 4,
+      holdSec: 7,
+      exhaleSec: 8,
+      mantra: 'Release tension with every exhale.',
+    };
+  }
+  return {
+    title: clean || '4-4-6 Calm Study Rhythm',
+    inhaleSec: 4,
+    holdSec: 4,
+    exhaleSec: 6,
+    mantra: 'One calm breath before your next breakthrough.',
+  };
+}
+
 const SURPRISE_PROMPTS = [
   '/art Aurora Over Obsidian Peaks',
   '/music Lo-Fi Coding Chill',
@@ -968,6 +1075,9 @@ const SURPRISE_PROMPTS = [
   '/chart Study Retention',
   '/game 0',
   '/flashcards react',
+  '/memory Space Discovery',
+  '/gradient Cyber Sunset Glass',
+  '/breathe Calm Study Focus',
 ];
 
 export function pickSurprisePrompt(): string {

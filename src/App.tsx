@@ -84,6 +84,7 @@ export function App() {
     mode?: 'flashcards' | 'quiz';
     nonce: number;
   } | null>(null);
+  const [studyResetNonce, setStudyResetNonce] = useState(0);
   const [remixArt, setRemixArt] = useState<GenerativeArtSpec | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -302,6 +303,7 @@ export function App() {
       ),
     );
 
+    window.speechSynthesis?.cancel();
     void runAssistantTurn(targetId, promptText, conv.messages, docIds);
   };
 
@@ -320,6 +322,7 @@ export function App() {
       ),
     );
 
+    window.speechSynthesis?.cancel();
     void runAssistantTurn(
       activeConv.id,
       precedingUser.content,
@@ -345,6 +348,7 @@ export function App() {
         c.id === activeConv.id
           ? {
               ...c,
+              title: idx <= 1 ? updatedContent.slice(0, 38) : c.title,
               messages: nextMessages,
               updatedAt: Date.now(),
             }
@@ -352,6 +356,7 @@ export function App() {
       ),
     );
 
+    window.speechSynthesis?.cancel();
     void runAssistantTurn(activeConv.id, updatedContent, priorHistory, activeConv.attachedDocIds);
   };
 
@@ -440,7 +445,9 @@ export function App() {
 
   const handleResetAll = () => {
     clearAllAuraMindStorage();
+    window.speechSynthesis?.cancel();
     focusAudioEngine.stop();
+    setStudyResetNonce((n) => n + 1);
     setTwin(DEFAULT_TWIN);
     setKnowledgeBase(DEFAULT_KNOWLEDGE_BASE);
     setFolders(DEFAULT_FOLDERS);
@@ -1181,6 +1188,7 @@ export function App() {
                   handleSendMessage(prompt);
                 }}
                 studyLaunch={studyLaunch}
+                studyResetSignal={studyResetNonce}
                 remixArt={remixArt}
                 providerSettings={providerSettings}
                 twin={twin}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -19,11 +19,12 @@ interface StudyStudioViewProps {
   documents: DocumentItem[];
   onAskInChat?: (prompt: string) => void;
   studyLaunch?: { topic?: string; mode?: 'flashcards' | 'quiz'; nonce: number } | null;
+  resetSignal?: number;
 }
 
 type StudyTab = 'flashcards' | 'quiz';
 
-export function StudyStudioView({ documents, onAskInChat, studyLaunch }: StudyStudioViewProps) {
+export function StudyStudioView({ documents, onAskInChat, studyLaunch, resetSignal }: StudyStudioViewProps) {
   const docDecks = useMemo(
     () => documents.map((doc) => buildStudyDeckFromDocument(doc)),
     [documents],
@@ -50,6 +51,7 @@ export function StudyStudioView({ documents, onAskInChat, studyLaunch }: StudySt
   const [shuffledOrder, setShuffledOrder] = useState<number[] | null>(null);
   const [newFront, setNewFront] = useState('');
   const [newBack, setNewBack] = useState('');
+  const lastLaunchNonceRef = useRef<number | null>(null);
 
   // Quiz state
   const [qIndex, setQIndex] = useState(0);
@@ -67,7 +69,8 @@ export function StudyStudioView({ documents, onAskInChat, studyLaunch }: StudySt
     return shuffledOrder.map((idx) => base[idx]).filter(Boolean);
   }, [activeDeck, customCards, shuffledOrder]);
 
-  const currentCard = deckCards[cardIndex % Math.max(deckCards.length, 1)] ?? null;
+  const safeCardIndex = deckCards.length > 0 ? Math.min(cardIndex, deckCards.length - 1) : 0;
+  const currentCard = deckCards[safeCardIndex] ?? null;
   const masteredInDeck = deckCards.filter((c) => masteredIds.includes(c.id)).length;
 
   const selectDeck = (deckId: string) => {
@@ -116,6 +119,7 @@ export function StudyStudioView({ documents, onAskInChat, studyLaunch }: StudySt
     setCustomCards(next);
     saveState('customFlashcards', next);
     setSelectedDeckId(BUILTIN_STUDY_DECKS[0].id);
+    setShuffledOrder(null);
     setCardIndex(0);
     setFlipped(false);
     setNewFront('');
@@ -158,7 +162,19 @@ export function StudyStudioView({ documents, onAskInChat, studyLaunch }: StudySt
   };
 
   useEffect(() => {
-    if (!studyLaunch) return;
+    if (!resetSignal) return;
+    setCustomCards([]);
+    setMasteredIds([]);
+    setBestScore(0);
+    setCardIndex(0);
+    setFlipped(false);
+    setShuffledOrder(null);
+    resetQuiz();
+  }, [resetSignal]);
+
+  useEffect(() => {
+    if (!studyLaunch || lastLaunchNonceRef.current === studyLaunch.nonce) return;
+    lastLaunchNonceRef.current = studyLaunch.nonce;
     if (studyLaunch.topic) {
       const matchedDocDeck = docDecks.find((d) =>
         d.title.toLowerCase().includes(studyLaunch.topic!.toLowerCase()),
@@ -171,7 +187,7 @@ export function StudyStudioView({ documents, onAskInChat, studyLaunch }: StudySt
     if (studyLaunch.mode) {
       setMode(studyLaunch.mode);
     }
-  }, [studyLaunch?.nonce]);
+  }, [studyLaunch, docDecks]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -236,7 +252,7 @@ export function StudyStudioView({ documents, onAskInChat, studyLaunch }: StudySt
           <div className="card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8 }}>
               <span className="badge">
-                Card {deckCards.length ? (cardIndex % deckCards.length) + 1 : 0} / {deckCards.length} ·{' '}
+                Card {deckCards.length ? safeCardIndex + 1 : 0} / {deckCards.length} ·{' '}
                 {masteredInDeck} mastered
               </span>
               <div style={{ display: 'flex', gap: 6 }}>
