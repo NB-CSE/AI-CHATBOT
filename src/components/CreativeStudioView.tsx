@@ -272,6 +272,27 @@ export function CreativeStudioView({ initialArt, onSendCreativePrompt }: Creativ
           <button
             type="button"
             className="smart-chip"
+            onClick={() => onSendCreativePrompt('/draw Cyber Pixel Rocket')}
+          >
+            🖌️ Pixel Draw
+          </button>
+          <button
+            type="button"
+            className="smart-chip"
+            onClick={() => onSendCreativePrompt('/board Hackathon Launch')}
+          >
+            📋 Sprint Board
+          </button>
+          <button
+            type="button"
+            className="smart-chip"
+            onClick={() => onSendCreativePrompt('/typing 0')}
+          >
+            ⌨️ Speed Type
+          </button>
+          <button
+            type="button"
+            className="smart-chip"
             onClick={() => onSendCreativePrompt('/gradient Cyber Sunset Glow')}
           >
             🌈 Gradient Studio

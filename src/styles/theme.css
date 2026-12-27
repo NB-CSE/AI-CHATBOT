@@ -1628,3 +1628,88 @@ a {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* Welcome Categories, Pixel Draw, Sprint Board & Speed Typing */
+.welcome-cat-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sketch-grid {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 2px;
+  max-width: 320px;
+  margin: 0 auto;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  touch-action: none;
+}
+
+.sketch-cell {
+  aspect-ratio: 1;
+  width: 100%;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  padding: 0;
+}
+
+.kanban-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.kanban-col {
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+}
+
+.kanban-task {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.typing-snippet {
+  padding: 12px;
+  border-radius: 10px;
+  background: #090d16;
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.65;
+  color: #64748b;
+  word-break: break-word;
+}
+
+.typing-char.ok {
+  color: #34d399;
+}
+
+.typing-char.bad {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.25);
+  border-radius: 2px;
+}
+
+.typing-char.cursor {
+  border-bottom: 2px solid var(--accent);
+  color: #f8fafc;
+}
+
+@media (max-width: 680px) {
+  .kanban-grid {
+    grid-template-columns: 1fr;
+  }
+}

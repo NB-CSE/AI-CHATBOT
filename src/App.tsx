@@ -364,6 +364,7 @@ export function App() {
     folderId = 'folder-general',
     attachDocIds: string[] = [],
   ): Conversation => {
+    window.speechSynthesis?.cancel();
     const id = crypto.randomUUID();
     const now = Date.now();
     const conv: Conversation = {
@@ -745,6 +746,7 @@ export function App() {
                       <button
                         type="button"
                         onClick={() => {
+                          window.speechSynthesis?.cancel();
                           setActiveConvId(conv.id);
                           setMobileDrawerOpen(false);
                         }}
@@ -1236,6 +1238,7 @@ export function App() {
               createNewConversation(selectedFolder === 'all' ? 'folder-general' : selectedFolder)
             }
             onSelectConversation={(id) => {
+              window.speechSynthesis?.cancel();
               setActiveConvId(id);
               setMobileDrawerOpen(false);
             }}

@@ -11,11 +11,15 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutGrid,
+  ListChecks,
   Music2,
   Network,
   Palette,
+  PenTool,
   Play,
+  Plus,
   RefreshCw,
+  RotateCcw,
   Shuffle,
   Sparkles,
   Square,
@@ -27,6 +31,9 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ArenaSpec,
+  BoardColumn,
+  BoardSpec,
+  BoardTask,
   BreatheSpec,
   BugHuntChallengeSpec,
   ChartSpec,
@@ -36,13 +43,16 @@ import {
   escapeSvgText,
   focusAudioEngine,
   GenerativeArtSpec,
+  getSketchPresetPixels,
   GradientSpec,
   MemoryGameSpec,
   MindMapSpec,
   MusicPatternSpec,
   renderArtSvgMarkup,
+  SketchSpec,
   StoryTurnSpec,
   trimSvgLabel,
+  TypingChallengeSpec,
 } from '../services/creativeService';
 
 export interface ParsedArtifacts {
@@ -59,12 +69,15 @@ export interface ParsedArtifacts {
   memory?: MemoryGameSpec;
   gradient?: GradientSpec;
   breathe?: BreatheSpec;
+  sketch?: SketchSpec;
+  board?: BoardSpec;
+  typing?: TypingChallengeSpec;
 }
 
 export function extractCreativeArtifacts(markdown: string): ParsedArtifacts {
   const result: ParsedArtifacts = { cleanMarkdown: markdown };
   const regex =
-    /```auramind-(mindmap|art|story|arena|chart|game|music|palette|flashcards|memory|gradient|breathe)\s*\n([\s\S]*?)```/g;
+    /```auramind-(mindmap|art|story|arena|chart|game|music|palette|flashcards|memory|gradient|breathe|sketch|board|typing)\s*\n([\s\S]*?)```/g;
 
   result.cleanMarkdown = markdown
     .replace(regex, (_full, kind: string, rawJson: string) => {
@@ -82,6 +95,9 @@ export function extractCreativeArtifacts(markdown: string): ParsedArtifacts {
         else if (kind === 'memory') result.memory = parsed as MemoryGameSpec;
         else if (kind === 'gradient') result.gradient = parsed as GradientSpec;
         else if (kind === 'breathe') result.breathe = parsed as BreatheSpec;
+        else if (kind === 'sketch') result.sketch = parsed as SketchSpec;
+        else if (kind === 'board') result.board = parsed as BoardSpec;
+        else if (kind === 'typing') result.typing = parsed as TypingChallengeSpec;
       } catch {
         // Leave partial block untouched while still streaming
         return _full;
@@ -95,7 +111,7 @@ export function extractCreativeArtifacts(markdown: string): ParsedArtifacts {
 
 export function formatStreamingWithArtifacts(streamingMarkdown: string): string {
   return streamingMarkdown.replace(
-    /```auramind-(mindmap|art|story|arena|chart|game|music|palette|flashcards|memory|gradient|breathe)[\s\S]*$/g,
+    /```auramind-(mindmap|art|story|arena|chart|game|music|palette|flashcards|memory|gradient|breathe|sketch|board|typing)[\s\S]*$/g,
     '\n_✨ Synthesizing interactive creative card..._',
   );
 }
@@ -1150,6 +1166,349 @@ function BreatheArtifactCard({ spec }: { spec: BreatheSpec }) {
   );
 }
 
+const PIXEL_COLORS = ['#f59e0b', '#10b981', '#22d3ee', '#ec4899', '#f8fafc', ''];
+
+function SketchArtifactCard({ spec }: { spec: SketchSpec }) {
+  const [pixels, setPixels] = useState<string[]>(spec.pixels);
+  const [brush, setBrush] = useState<string>('#f59e0b');
+  const [mirrorX, setMirrorX] = useState<boolean>(true);
+  const [painting, setPainting] = useState(false);
+
+  const paintCell = (idx: number) => {
+    setPixels((prev) => {
+      const next = [...prev];
+      next[idx] = brush;
+      if (mirrorX) {
+        const y = Math.floor(idx / 16);
+        const x = idx % 16;
+        const mirrorIdx = y * 16 + (15 - x);
+        next[mirrorIdx] = brush;
+      }
+      return next;
+    });
+  };
+
+  const buildSketchSvg = () => {
+    const rects = pixels
+      .map((col, idx) => {
+        if (!col) return '';
+        const x = (idx % 16) * 20;
+        const y = Math.floor(idx / 16) * 20;
+        return `<rect x="${x}" y="${y}" width="19" height="19" rx="3" fill="${col}" />`;
+      })
+      .filter(Boolean)
+      .join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320"><rect width="320" height="320" fill="#0b0c0f" />${rects}</svg>`;
+  };
+
+  return (
+    <div className="artifact-card" onPointerUp={() => setPainting(false)} onPointerLeave={() => setPainting(false)}>
+      <div className="artifact-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <PenTool size={16} color="var(--accent-text)" />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>Pixel Draw Studio: {spec.title}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              Click or drag to paint · Symmetry Mirror {mirrorX ? 'ON' : 'OFF'}
+            </div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${mirrorX ? 'btn-primary' : ''}`}
+            onClick={() => setMirrorX((m) => !m)}
+          >
+            Mirror X
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => downloadSvgString(buildSketchSvg(), 'auramind-pixel-art')}
+          >
+            <Download size={12} /> SVG
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => downloadSvgAsPng(buildSketchSvg(), 'auramind-pixel-art', 640, 640)}
+          >
+            <ImageIcon size={12} /> PNG
+          </button>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
+        {PIXEL_COLORS.map((col, idx) => (
+          <button
+            key={idx}
+            type="button"
+            aria-label={col ? `Select color ${col}` : 'Select eraser'}
+            className={`smart-chip ${brush === col ? 'btn-primary' : ''}`}
+            style={{
+              background: col || 'var(--bg-elevated)',
+              color: col ? '#09090b' : 'var(--text-primary)',
+              minWidth: col ? 26 : undefined,
+              height: 26,
+            }}
+            onClick={() => setBrush(col)}
+          >
+            {col ? '' : 'Eraser'}
+          </button>
+        ))}
+        <span style={{ width: 1, height: 18, background: 'var(--border-subtle)', margin: '0 2px' }} />
+        {(['bot', 'heart', 'rocket', 'blank'] as const).map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            className="smart-chip"
+            onClick={() => setPixels(getSketchPresetPixels(preset))}
+          >
+            {preset === 'bot' ? '🤖 Bot' : preset === 'heart' ? '❤️ Heart' : preset === 'rocket' ? '🚀 Rocket' : 'Clear'}
+          </button>
+        ))}
+      </div>
+
+      <div className="sketch-grid" role="grid" aria-label="16 by 16 pixel canvas">
+        {pixels.map((col, idx) => (
+          <button
+            key={idx}
+            type="button"
+            aria-label={`Pixel ${idx}`}
+            className="sketch-cell"
+            style={{ background: col || 'var(--bg-elevated)' }}
+            onPointerDown={() => {
+              setPainting(true);
+              paintCell(idx);
+            }}
+            onPointerEnter={() => {
+              if (painting) paintCell(idx);
+            }}
+            onClick={() => paintCell(idx)}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BoardArtifactCard({ spec }: { spec: BoardSpec }) {
+  const [tasks, setTasks] = useState<BoardTask[]>(spec.tasks);
+  const [draft, setDraft] = useState('');
+
+  const cols: Array<{ id: BoardColumn; title: string }> = [
+    { id: 'todo', title: 'To Do' },
+    { id: 'doing', title: 'In Progress' },
+    { id: 'done', title: 'Done' },
+  ];
+
+  const moveTask = (id: string, dir: -1 | 1) => {
+    const order: BoardColumn[] = ['todo', 'doing', 'done'];
+    setTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== id) return t;
+        const nextIdx = Math.max(0, Math.min(2, order.indexOf(t.col) + dir));
+        return { ...t, col: order[nextIdx] };
+      }),
+    );
+  };
+
+  const addTask = (e: React.FormEvent) => {
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text) return;
+    setTasks((prev) => [
+      ...prev,
+      { id: `t-${Date.now()}`, text, col: 'todo', tag: 'New' },
+    ]);
+    setDraft('');
+  };
+
+  const doneCount = tasks.filter((t) => t.col === 'done').length;
+  const pct = tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0;
+
+  return (
+    <div className="artifact-card">
+      <div className="artifact-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <ListChecks size={16} color="var(--accent-text)" />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>Sprint Board: {spec.title}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {doneCount}/{tasks.length} Done ({pct}%) · {spec.subtitle}
+            </div>
+          </div>
+        </div>
+        <span className="badge badge-success">{pct}% Complete</span>
+      </div>
+
+      <form onSubmit={addTask} style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+        <input
+          aria-label="Add board task"
+          className="input"
+          style={{ fontSize: 12.5, padding: '6px 10px' }}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Add new task to To Do..."
+        />
+        <button type="submit" className="btn btn-sm btn-primary" disabled={!draft.trim()}>
+          <Plus size={13} /> Add
+        </button>
+      </form>
+
+      <div className="kanban-grid">
+        {cols.map((col) => {
+          const items = tasks.filter((t) => t.col === col.id);
+          return (
+            <div key={col.id} className="kanban-col">
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--accent-text)', marginBottom: 6 }}>
+                {col.title} ({items.length})
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {items.map((t) => (
+                  <div key={t.id} className="kanban-task">
+                    <div style={{ fontSize: 12, fontWeight: 500 }}>{t.text}</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
+                      <span className="badge" style={{ fontSize: 10 }}>{t.tag}</span>
+                      <div style={{ display: 'flex', gap: 3 }}>
+                        {col.id !== 'todo' && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-ghost"
+                            aria-label={`Move ${t.text} left`}
+                            onClick={() => moveTask(t.id, -1)}
+                          >
+                            ←
+                          </button>
+                        )}
+                        {col.id !== 'done' && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-ghost"
+                            aria-label={`Move ${t.text} right`}
+                            onClick={() => moveTask(t.id, 1)}
+                          >
+                            →
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          aria-label={`Remove ${t.text}`}
+                          onClick={() => setTasks((prev) => prev.filter((x) => x.id !== t.id))}
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function TypingArtifactCard({
+  spec,
+  disabled,
+  onSendPrompt,
+}: {
+  spec: TypingChallengeSpec;
+  disabled?: boolean;
+  onSendPrompt: (prompt: string) => void;
+}) {
+  const [typed, setTyped] = useState('');
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [finishedAt, setFinishedAt] = useState<number | null>(null);
+
+  const handleChange = (val: string) => {
+    if (finishedAt) return;
+    if (!startedAt && val.length > 0) setStartedAt(Date.now());
+    setTyped(val);
+    if (val === spec.snippet) {
+      setFinishedAt(Date.now());
+      focusAudioEngine.playBell();
+    }
+  };
+
+  let correctChars = 0;
+  for (let i = 0; i < typed.length; i += 1) {
+    if (typed[i] === spec.snippet[i]) correctChars += 1;
+  }
+  const accuracy = typed.length > 0 ? Math.round((correctChars / typed.length) * 100) : 100;
+  const elapsedMin = Math.max(((finishedAt ?? Date.now()) - (startedAt ?? Date.now())) / 60000, 1 / 60);
+  const wpm = startedAt ? Math.round(correctChars / 5 / elapsedMin) : 0;
+
+  return (
+    <div className="artifact-card">
+      <div className="artifact-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Sparkles size={16} color="var(--accent-text)" />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 13.5 }}>Speed Typing: {spec.title}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {spec.language} · {wpm} WPM · {accuracy}% Accuracy
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => {
+            setTyped('');
+            setStartedAt(null);
+            setFinishedAt(null);
+          }}
+        >
+          <RotateCcw size={12} /> Reset
+        </button>
+      </div>
+
+      <div className="typing-snippet" aria-label="Target code snippet">
+        {spec.snippet.split('').map((ch, idx) => {
+          const hasTyped = idx < typed.length;
+          const isCurrent = idx === typed.length;
+          let cls = 'typing-char';
+          if (hasTyped) cls += typed[idx] === ch ? ' ok' : ' bad';
+          else if (isCurrent) cls += ' cursor';
+          return (
+            <span key={idx} className={cls}>
+              {ch}
+            </span>
+          );
+        })}
+      </div>
+
+      <input
+        aria-label="Type the snippet above"
+        className="input"
+        style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5, marginTop: 10 }}
+        value={typed}
+        onChange={(e) => handleChange(e.target.value)}
+        placeholder="Click here and start typing exact code..."
+      />
+
+      {finishedAt && (
+        <div className="status-banner success" style={{ marginTop: 10, marginBottom: 0, justifyContent: 'space-between' }}>
+          <span>⚡ Finished at {wpm} WPM with {accuracy}% accuracy!</span>
+          <button
+            type="button"
+            disabled={disabled}
+            className="btn btn-sm btn-primary"
+            onClick={() => onSendPrompt(`/typing ${spec.id + 1}`)}
+          >
+            Next Snippet →
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ChatArtifactCards({
   artifacts,
   disabled,
@@ -1169,6 +1528,9 @@ export function ChatArtifactCards({
     memory,
     gradient,
     breathe,
+    sketch,
+    board,
+    typing,
   } = artifacts;
   if (
     !mindMap &&
@@ -1182,7 +1544,10 @@ export function ChatArtifactCards({
     !flashcards &&
     !memory &&
     !gradient &&
-    !breathe
+    !breathe &&
+    !sketch &&
+    !board &&
+    !typing
   ) {
     return null;
   }
@@ -1194,6 +1559,12 @@ export function ChatArtifactCards({
       )}
 
       {chart && <ChartArtifactCard spec={chart} />}
+
+      {sketch && <SketchArtifactCard spec={sketch} />}
+
+      {board && <BoardArtifactCard spec={board} />}
+
+      {typing && <TypingArtifactCard spec={typing} disabled={disabled} onSendPrompt={onSendPrompt} />}
 
       {game && <BugHuntGameCard spec={game} disabled={disabled} onSendPrompt={onSendPrompt} />}
 

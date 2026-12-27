@@ -117,6 +117,7 @@ export function ChatView({
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [slashIndex, setSlashIndex] = useState(0);
   const [slashNavigated, setSlashNavigated] = useState(false);
+  const [welcomeTab, setWelcomeTab] = useState<'featured' | 'create' | 'play' | 'study'>('featured');
   const [dragging, setDragging] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -459,107 +460,24 @@ export function ChatView({
               ))}
             </div>
 
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 4 }}>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onSendMessage('/mindmap Artificial Intelligence')}
-              >
-                🧠 Interactive Mind-Map
-              </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onSendMessage('/art Neon Cyber Horizon')}
-              >
-                🎨 Vector Art
-              </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onSendMessage('/story Signal from Kepler-442')}
-              >
-                📖 Play Story
-              </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onSendMessage('/arena Server Components vs SPA')}
-              >
-                ⚔️ Persona Arena
-              </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() =>
-                  onOpenStudyAction ? onOpenStudyAction('quiz', 'dsa') : onOpenToolPanel('study')
-                }
-              >
-                🎯 Launch Quiz Battle
-              </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onSendMessage('/compare React vs Next.js')}
-              >
-                📊 Compare React vs Next.js
-              </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onSendMessage('/chart Study Retention')}
-              >
-                📊 Visual Chart
-              </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onSendMessage('/game 0')}
-              >
-                🐛 Bug Hunt Game
-              </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onSendMessage('/music Lo-Fi Coding Chill')}
-              >
-                🎹 Pocket Synth
-              </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onSendMessage('/palette Cyberpunk Dark UI')}
-              >
-                🎨 Color Palette
-              </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onSendMessage('/flashcards react')}
-              >
-                🃏 Flip Flashcards
-              </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onSendMessage('/memory Space Discovery')}
-              >
-                🧩 Memory Match
-              </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onSendMessage('/gradient Cyber Sunset Glow')}
-              >
-                🌈 Gradient Studio
-              </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onSendMessage('/breathe Calm Study Focus')}
-              >
-                🫁 Calm Breathe
-              </button>
+            <div className="welcome-cat-tabs" role="tablist" aria-label="Creative studio categories">
+              {[
+                { id: 'featured' as const, label: '✨ Featured' },
+                { id: 'create' as const, label: '🎨 Create' },
+                { id: 'play' as const, label: '🎮 Games & Fun' },
+                { id: 'study' as const, label: '📊 Study & Dev' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={welcomeTab === t.id}
+                  className={`smart-chip ${welcomeTab === t.id ? 'btn-primary' : ''}`}
+                  onClick={() => setWelcomeTab(t.id)}
+                >
+                  {t.label}
+                </button>
+              ))}
               <button
                 type="button"
                 className="smart-chip"
@@ -567,20 +485,103 @@ export function ChatView({
               >
                 🎲 Surprise Me
               </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onSendMessage('/diagram RAG Search Architecture')}
-              >
-                🔀 Interactive Flowchart
-              </button>
-              <button
-                type="button"
-                className="smart-chip"
-                onClick={() => onOpenToolPanel('code')}
-              >
-                💻 Live Code Canvas
-              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center', marginTop: 2 }}>
+              {welcomeTab === 'featured' && (
+                <>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/draw Cyber Pixel Rocket')}>
+                    🖌️ Pixel Draw
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/music Lo-Fi Coding Chill')}>
+                    🎹 Pocket Synth
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/mindmap Artificial Intelligence')}>
+                    🧠 Mind-Map
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/board Hackathon Launch')}>
+                    📋 Sprint Board
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/art Neon Cyber Horizon')}>
+                    🎨 Vector Art
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onOpenToolPanel('code')}>
+                    💻 Code Canvas
+                  </button>
+                </>
+              )}
+
+              {welcomeTab === 'create' && (
+                <>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/art Aurora Over Obsidian Peaks')}>
+                    🌌 Aurora Vector Art
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/draw Cyber Pixel Rocket')}>
+                    🖌️ 16×16 Pixel Sketch
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/palette Cyberpunk Dark UI')}>
+                    🎨 Color Palette
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/gradient Cyber Sunset Glow')}>
+                    🌈 Gradient Studio
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/music Cyberpunk Bass')}>
+                    🎹 Synth Sequencer
+                  </button>
+                </>
+              )}
+
+              {welcomeTab === 'play' && (
+                <>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/game 0')}>
+                    🐛 Code Bug Hunter
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/memory Space Discovery')}>
+                    🧩 Memory Match
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/typing 0')}>
+                    ⌨️ Code Speed Typing
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/story Signal from Kepler-442')}>
+                    📖 Interactive Story
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/breathe Calm Study Focus')}>
+                    🫁 Calm Breath Orb
+                  </button>
+                </>
+              )}
+
+              {welcomeTab === 'study' && (
+                <>
+                  <button
+                    type="button"
+                    className="smart-chip"
+                    onClick={() =>
+                      onOpenStudyAction ? onOpenStudyAction('quiz', 'dsa') : onOpenToolPanel('study')
+                    }
+                  >
+                    🎯 Quiz Battle
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/flashcards react')}>
+                    🃏 Flip Flashcards
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/chart Study Retention')}>
+                    📊 Data Visualizer
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/board DSA Prep Sprint')}>
+                    📋 Study Board
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/compare React vs Next.js')}>
+                    ⚖️ Compare Stack
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/diagram RAG Search Architecture')}>
+                    🔀 Architecture Flow
+                  </button>
+                  <button type="button" className="smart-chip" onClick={() => onSendMessage('/arena Server Components vs SPA')}>
+                    ⚔️ Persona Arena
+                  </button>
+                </>
+              )}
             </div>
           </div>
         ) : (
@@ -1081,12 +1082,20 @@ export function ChatView({
                   return;
                 }
               }
+              if (e.key === 'ArrowUp' && slashMatches.length === 0 && !input) {
+                const lastUser = [...activeConv.messages].reverse().find((m) => m.role === 'user');
+                if (lastUser) {
+                  e.preventDefault();
+                  setInput(lastUser.content);
+                }
+                return;
+              }
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 submitPrompt();
               }
             }}
-            placeholder={`Message ${twin.name} — type / for commands (/music, /palette, /mindmap, /art, /game)...`}
+            placeholder={`Message ${twin.name} — type / for creative commands (/draw, /music, /board, /typing, /game)...`}
           />
 
           <div className="gpt-composer-bar">

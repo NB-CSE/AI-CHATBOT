@@ -366,4 +366,42 @@ describe('AuraMind Unified ChatGPT App integration', () => {
     fireEvent.submit(wikiInput.closest('form')!);
     expect(screen.getByText(/Enter a topic before searching Wikipedia\./i)).toBeInTheDocument();
   });
+
+  it('supports categorized welcome tabs, ArrowUp prompt recall, /draw pixel studio, /board kanban, and /typing arena', async () => {
+    render(<App />);
+
+    // Verify categorized studio welcome tabs switch cleanly
+    fireEvent.click(screen.getByRole('tab', { name: /Games & Fun/i }));
+    expect(screen.getByRole('button', { name: /Code Speed Typing/i })).toBeInTheDocument();
+
+    // Launch /draw pixel studio & paint pixels with Mirror X
+    const input = screen.getByLabelText('Chat prompt input') as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: '/draw Cyber Bot' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+    expect(await screen.findByText(/Pixel Draw Studio: Cyber Bot/i, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.getByRole('grid', { name: /16 by 16 pixel canvas/i })).toBeInTheDocument();
+
+    // Verify ArrowUp on empty composer recalls previous prompt
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    expect(input.value).toBe('/draw Cyber Bot');
+
+    // Launch /board and add a custom task card
+    fireEvent.change(input, { target: { value: '/board Hackathon Launch' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+    expect(await screen.findByText(/Sprint Board: Hackathon Launch/i, {}, { timeout: 4000 })).toBeInTheDocument();
+    const taskInput = screen.getByLabelText('Add board task');
+    fireEvent.change(taskInput, { target: { value: 'Ship live demo' } });
+    fireEvent.submit(taskInput.closest('form')!);
+    expect(screen.getByText('Ship live demo')).toBeInTheDocument();
+
+    // Launch /typing arena and type exact Python snippet (index 2)
+    fireEvent.change(input, { target: { value: '/typing 2' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/i }));
+    expect(await screen.findByText(/Speed Typing: Python List Comp/i, {}, { timeout: 4000 })).toBeInTheDocument();
+    const typeInput = screen.getByLabelText('Type the snippet above');
+    fireEvent.change(typeInput, {
+      target: { value: 'squares = [n * n for n in nums if n % 2 == 0]' },
+    });
+    expect(screen.getByText(/Finished at/i)).toBeInTheDocument();
+  });
 });

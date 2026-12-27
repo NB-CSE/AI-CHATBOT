@@ -1066,8 +1066,175 @@ export function generateBreatheSpec(modeRaw: string): BreatheSpec {
   };
 }
 
+export interface SketchSpec {
+  title: string;
+  preset: 'bot' | 'heart' | 'rocket' | 'blank';
+  pixels: string[];
+}
+
+function buildPresetPixels(preset: SketchSpec['preset']): string[] {
+  const cells = Array<string>(256).fill('');
+  const put = (x: number, y: number, col: string) => {
+    if (x >= 0 && x < 16 && y >= 0 && y < 16) cells[y * 16 + x] = col;
+  };
+  if (preset === 'heart') {
+    const rows = [
+      '....XX....XX....',
+      '...XXXX..XXXX...',
+      '..XXXXXXXXXXXX..',
+      '..XXXXXXXXXXXX..',
+      '..XXXXXXXXXXXX..',
+      '...XXXXXXXXXX...',
+      '....XXXXXXXX....',
+      '.....XXXXXX.....',
+      '......XXXX......',
+      '.......XX.......',
+    ];
+    rows.forEach((r, ry) => {
+      for (let x = 0; x < 16; x += 1) {
+        if (r[x] === 'X') put(x, ry + 3, ry < 3 ? '#fb7185' : '#ec4899');
+      }
+    });
+    return cells;
+  }
+  if (preset === 'rocket') {
+    const coords: Array<[number, number, string]> = [
+      [7, 2, '#f59e0b'], [8, 2, '#f59e0b'],
+      [6, 3, '#f8fafc'], [7, 3, '#f8fafc'], [8, 3, '#f8fafc'], [9, 3, '#f8fafc'],
+      [6, 4, '#f8fafc'], [7, 4, '#22d3ee'], [8, 4, '#22d3ee'], [9, 4, '#f8fafc'],
+      [6, 5, '#f8fafc'], [7, 5, '#22d3ee'], [8, 5, '#22d3ee'], [9, 5, '#f8fafc'],
+      [5, 6, '#f59e0b'], [6, 6, '#f8fafc'], [7, 6, '#f8fafc'], [8, 6, '#f8fafc'], [9, 6, '#f8fafc'], [10, 6, '#f59e0b'],
+      [5, 7, '#f59e0b'], [6, 7, '#f8fafc'], [7, 7, '#f8fafc'], [8, 7, '#f8fafc'], [9, 7, '#f8fafc'], [10, 7, '#f59e0b'],
+      [4, 8, '#ef4444'], [6, 8, '#10b981'], [7, 8, '#f8fafc'], [8, 8, '#f8fafc'], [9, 8, '#10b981'], [11, 8, '#ef4444'],
+      [7, 9, '#f59e0b'], [8, 9, '#f59e0b'],
+      [7, 10, '#fbbf24'], [8, 10, '#fbbf24'],
+    ];
+    coords.forEach(([x, y, c]) => put(x, y, c));
+    return cells;
+  }
+  if (preset === 'bot') {
+    for (let x = 4; x <= 11; x += 1) {
+      put(x, 3, '#f59e0b');
+      put(x, 10, '#f59e0b');
+    }
+    for (let y = 4; y <= 9; y += 1) {
+      put(4, y, '#f59e0b');
+      put(11, y, '#f59e0b');
+    }
+    put(6, 5, '#10b981'); put(9, 5, '#10b981');
+    put(6, 8, '#fbbf24'); put(7, 8, '#fbbf24'); put(8, 8, '#fbbf24'); put(9, 8, '#fbbf24');
+    put(7, 1, '#22d3ee'); put(8, 1, '#22d3ee');
+    put(7, 2, '#f59e0b'); put(8, 2, '#f59e0b');
+    return cells;
+  }
+  return cells;
+}
+
+export function getSketchPresetPixels(preset: SketchSpec['preset']): string[] {
+  return buildPresetPixels(preset);
+}
+
+export function generateSketchSpec(promptRaw: string): SketchSpec {
+  const clean = promptRaw.trim() || 'Aura Pixel Bot';
+  const lower = clean.toLowerCase();
+  const preset: SketchSpec['preset'] = /(blank|empty|clear|canvas)/.test(lower)
+    ? 'blank'
+    : /(heart|love|valentine)/.test(lower)
+      ? 'heart'
+      : /(rocket|space|ship|launch)/.test(lower)
+        ? 'rocket'
+        : 'bot';
+  return {
+    title: clean,
+    preset,
+    pixels: buildPresetPixels(preset),
+  };
+}
+
+export type BoardColumn = 'todo' | 'doing' | 'done';
+
+export interface BoardTask {
+  id: string;
+  text: string;
+  col: BoardColumn;
+  tag: string;
+}
+
+export interface BoardSpec {
+  title: string;
+  subtitle: string;
+  tasks: BoardTask[];
+}
+
+export function generateBoardSpec(promptRaw: string, docs: DocumentItem[] = []): BoardSpec {
+  const clean = promptRaw.trim() || (docs[0] ? `Docs Sprint: ${docs[0].name}` : 'Launch Project Sprint');
+  const lower = clean.toLowerCase();
+
+  if (/(study|dsa|exam|prep|interview)/.test(lower)) {
+    return {
+      title: clean,
+      subtitle: 'Move cards across columns as you complete milestones',
+      tasks: [
+        { id: 't1', text: 'Arrays & Two Pointers (5 drills)', col: 'done', tag: 'Core' },
+        { id: 't2', text: 'Recursion & Trees flashcards', col: 'doing', tag: 'Study' },
+        { id: 't3', text: 'Timed Quiz Battle > 80%', col: 'todo', tag: 'Test' },
+        { id: 't4', text: 'Build 1 portfolio UI in Canvas', col: 'todo', tag: 'Build' },
+      ],
+    };
+  }
+
+  return {
+    title: clean,
+    subtitle: 'Click arrows to move tasks or add new cards below',
+    tasks: [
+      { id: 't1', text: `Scope MVP goals for ${clean}`, col: 'done', tag: 'Plan' },
+      { id: 't2', text: 'Design dark obsidian UI & layout', col: 'doing', tag: 'Design' },
+      { id: 't3', text: 'Write unit + integration tests', col: 'todo', tag: 'QA' },
+      { id: 't4', text: 'Deploy live & verify production', col: 'todo', tag: 'Ship' },
+    ],
+  };
+}
+
+export interface TypingChallengeSpec {
+  id: number;
+  title: string;
+  language: string;
+  snippet: string;
+}
+
+const TYPING_SNIPPETS: Array<Omit<TypingChallengeSpec, 'id'>> = [
+  {
+    title: 'Safe Async Fetch',
+    language: 'TypeScript',
+    snippet: 'const res = await fetch(url); if (!res.ok) throw new Error(res.statusText);',
+  },
+  {
+    title: 'React Cleanup Hook',
+    language: 'TSX',
+    snippet: 'useEffect(() => { const id = setInterval(tick, 1000); return () => clearInterval(id); }, []);',
+  },
+  {
+    title: 'Python List Comp',
+    language: 'Python',
+    snippet: 'squares = [n * n for n in nums if n % 2 == 0]',
+  },
+  {
+    title: 'Clean Binary Search',
+    language: 'JavaScript',
+    snippet: 'while (left <= right) { const mid = (left + right) >> 1; if (arr[mid] === target) return mid; }',
+  },
+];
+
+export function generateTypingChallenge(seedOffset = 0): TypingChallengeSpec {
+  const idx = ((seedOffset % TYPING_SNIPPETS.length) + TYPING_SNIPPETS.length) % TYPING_SNIPPETS.length;
+  return { id: idx, ...TYPING_SNIPPETS[idx] };
+}
+
 const SURPRISE_PROMPTS = [
   '/art Aurora Over Obsidian Peaks',
+  '/draw Pixel Cyber Rocket',
+  '/board Hackathon Launch Sprint',
+  '/typing 0',
   '/music Lo-Fi Coding Chill',
   '/palette Neon Cyberpunk UI',
   '/mindmap Generative AI Engineering',

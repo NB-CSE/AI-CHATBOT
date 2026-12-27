@@ -13,6 +13,7 @@ import {
 import {
   generateArenaComparison,
   generateArtSpec,
+  generateBoardSpec,
   generateBreatheSpec,
   generateBugHuntChallenge,
   generateChartSpec,
@@ -21,7 +22,9 @@ import {
   generateMemoryGameSpec,
   generateMindMapSpec,
   generateMusicPattern,
+  generateSketchSpec,
   generateStoryTurn,
+  generateTypingChallenge,
 } from './creativeService';
 import { summarizeDocumentLocally } from './documentService';
 import { lookupDictionary, lookupWeather, lookupWikipedia } from './explorerService';
@@ -48,6 +51,24 @@ export const SLASH_COMMANDS: SlashCommandDef[] = [
     usage: '/game [round]',
     description: 'Playable Code Bug Hunter challenge right inside chat',
     tag: 'Create',
+  },
+  {
+    command: '/draw',
+    usage: '/draw Pixel Cyber Rocket',
+    description: 'Interactive 16x16 pixel & symmetry drawing studio with PNG/SVG export',
+    tag: 'Create',
+  },
+  {
+    command: '/board',
+    usage: '/board Hackathon Launch Sprint',
+    description: 'Interactive 3-column Kanban sprint & study task board',
+    tag: 'Dev',
+  },
+  {
+    command: '/typing',
+    usage: '/typing [round]',
+    description: 'Live WPM & accuracy speed-typing arena with real code snippets',
+    tag: 'Dev',
   },
   {
     command: '/music',
@@ -166,6 +187,18 @@ export interface SmartFollowUp {
 
 export function getSmartFollowUps(content: string, language: LanguageMode): SmartFollowUp[] {
   const lower = content.toLowerCase();
+
+  if (
+    lower.includes('```auramind-sketch') ||
+    lower.includes('```auramind-board') ||
+    lower.includes('```auramind-typing')
+  ) {
+    return [
+      { label: 'Next Typing Drill', prompt: '/typing next' },
+      { label: 'Draw Pixel Rocket', prompt: '/draw Cyber Rocket' },
+      { label: 'New Action Board', prompt: '/board DSA Exam Prep' },
+    ];
+  }
 
   if (
     lower.includes('```auramind-memory') ||
@@ -1254,7 +1287,7 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
   // Handle interactive workspace & creative slash commands
   const trimmedPrompt = prompt.trim();
   const creativeCmd = trimmedPrompt.match(
-    /^\/(mindmap|art|imagine|story|arena|debate|chart|game|music|beat|palette|memory|gradient|breathe)(?:\s+([\s\S]*))?$/i,
+    /^\/(mindmap|art|imagine|story|arena|debate|chart|game|music|beat|palette|memory|gradient|breathe|draw|sketch|board|kanban|typing)(?:\s+([\s\S]*))?$/i,
   );
   if (creativeCmd) {
     const cmd = creativeCmd[1].toLowerCase();
@@ -1267,6 +1300,21 @@ export async function streamAuraMindResponse(params: StreamAIParams): Promise<St
     } else if (cmd === 'art' || cmd === 'imagine') {
       const spec = generateArtSpec(arg || 'Obsidian Amber Constellation');
       md = `Generated custom vector artwork for **"${spec.prompt}"** — shuffle seed, remix inside **Creative Lab**, or download SVG/PNG:\n\n\`\`\`auramind-art\n${JSON.stringify(spec)}\n\`\`\``;
+    } else if (cmd === 'draw' || cmd === 'sketch') {
+      const sk = generateSketchSpec(arg || 'Aura Pixel Bot');
+      md = `Interactive 16×16 **Pixel Draw Studio** ready for **${sk.title}** — click or drag to paint, toggle Mirror symmetry, and export SVG/PNG:\n\n\`\`\`auramind-sketch\n${JSON.stringify(sk)}\n\`\`\``;
+    } else if (cmd === 'board' || cmd === 'kanban') {
+      const brd = generateBoardSpec(arg, attachedDocs);
+      md = `Interactive **Sprint Board** for **${brd.title}** — move tasks across columns or add your own:\n\n\`\`\`auramind-board\n${JSON.stringify(brd)}\n\`\`\``;
+    } else if (cmd === 'typing') {
+      const roundOffset =
+        arg && !Number.isNaN(Number(arg))
+          ? Number(arg)
+          : arg.toLowerCase() === 'next'
+            ? history.filter((m) => m.role === 'assistant').length
+            : 0;
+      const typ = generateTypingChallenge(roundOffset);
+      md = `Test your speed on **${typ.title}** (${typ.language}) — start typing in the box below:\n\n\`\`\`auramind-typing\n${JSON.stringify(typ)}\n\`\`\``;
     } else if (cmd === 'story') {
       const turn = generateStoryTurn(arg || 'Signal from Kepler-442');
       md = `\`\`\`auramind-story\n${JSON.stringify(turn)}\n\`\`\``;

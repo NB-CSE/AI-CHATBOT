@@ -367,6 +367,48 @@ describe('aiService natural conversation and smart offline replies', () => {
     });
     expect(breatheRes.content).toContain('```auramind-breathe');
 
+    const drawRes = await streamAuraMindResponse({
+      prompt: '/draw Cyber Rocket',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(drawRes.content).toContain('```auramind-sketch');
+
+    const boardRes = await streamAuraMindResponse({
+      prompt: '/board Hackathon Launch',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(boardRes.content).toContain('```auramind-board');
+
+    const typingRes = await streamAuraMindResponse({
+      prompt: '/typing 0',
+      history: [],
+      providerSettings: DEFAULT_PROVIDER_SETTINGS,
+      twin: DEFAULT_TWIN,
+      knowledgeBase: DEFAULT_KNOWLEDGE_BASE,
+      attachedDocs: [],
+      language: 'en',
+      complexity: 'beginner',
+      personality: 'balanced',
+      onToken: () => {},
+    });
+    expect(typingRes.content).toContain('```auramind-typing');
+
     expect(generateCodeLocally('snake game').name).toBe('Neon Snake Mini-Game');
     expect(enhanceUserPrompt('build portfolio')).toContain('responsive layout');
   });
